@@ -23,7 +23,7 @@
 #define DIMMING_START_DELAY_MS 5000u
 
 /** @brief Interval between dimming steps, in milliseconds. */
-#define DIMMING_STEP_INTERVAL_MS 1000u
+#define DIMMING_STEP_INTERVAL_MS 5000u
 
 /** @brief Brightness reduction per step, in percent. */
 #define DIMMING_STEP_PERCENT 10u
