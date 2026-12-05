@@ -3,6 +3,7 @@
  * @brief Application entry point.
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 
@@ -11,6 +12,15 @@
 #include "lvglport/lvglport.h"
 #include "sysdisp/display.h"
 #include "sysdisp/log.h"
+
+/** @brief Path to the Linux thermal zone temperature on Raspberry Pi. */
+#define CPU_TEMP_PATH "/sys/class/thermal/thermal_zone0/temp"
+
+/** @brief Temperature refresh period in milliseconds. */
+#define TEMP_UPDATE_PERIOD_MS 5000u
+
+/** @brief Label showing the current CPU temperature value. */
+static lv_obj_t *g_temp_value_label;
 
 /**
  * @brief Sleep for the given number of milliseconds.
@@ -29,31 +39,119 @@ static void sleep_ms(unsigned int milliseconds)
 }
 
 /**
- * @brief Create a minimal LVGL screen used to verify the display port.
+ * @brief Read the CPU temperature in millidegrees Celsius.
  *
- * Sets a yellow background and places a centered label so a successful bring-up
- * is visible without input devices.
+ * Reads the Linux thermal-zone sysfs file used on Raspberry Pi.
+ *
+ * @param out_millic Output temperature in millidegrees Celsius.
+ * @return 0 on success, -1 on failure.
  */
-static void create_test_screen(void)
+static int read_cpu_temp_millic(int *out_millic)
+{
+  FILE *file;
+  char buf[32];
+  char *end;
+  long value;
+
+  file = fopen(CPU_TEMP_PATH, "r");
+  if (file == NULL) {
+    return -1;
+  }
+  if (fgets(buf, sizeof(buf), file) == NULL) {
+    fclose(file);
+    return -1;
+  }
+  fclose(file);
+
+  value = strtol(buf, &end, 10);
+  if (end == buf) {
+    return -1;
+  }
+
+  *out_millic = (int) value;
+  return 0;
+}
+
+/**
+ * @brief Update a label with the current CPU temperature.
+ *
+ * Formats the temperature as whole degrees and one decimal digit without using
+ * floating-point formatting, which keeps the update lightweight on Pi B+.
+ *
+ * @param label LVGL label object to update.
+ */
+static void update_temp_label(lv_obj_t * label)
+{
+  char text[32];
+  int millic;
+
+  if (read_cpu_temp_millic(&millic) == 0) {
+    int whole = millic / 1000;
+    int frac = (millic % 1000) / 100;
+
+    if (frac < 0) {
+      frac = -frac;
+    }
+    (void) snprintf(text, sizeof(text), "%d.%d", whole, frac);
+  } else {
+    (void) snprintf(text, sizeof(text), "N/A");
+  }
+
+  lv_label_set_text(label, text);
+}
+
+/**
+ * @brief LVGL timer callback that refreshes the temperature label.
+ *
+ * @param timer LVGL timer (unused).
+ */
+static void temp_timer_cb(lv_timer_t * timer)
+{
+  (void) timer;
+  if (g_temp_value_label != NULL) {
+    update_temp_label(g_temp_value_label);
+  }
+}
+
+/**
+ * @brief Create the temperature display screen.
+ *
+ * Creates a simple dark screen with a title and a large temperature value
+ * label. The value is updated immediately and then refreshed periodically.
+ */
+static void create_temp_screen(void)
 {
   lv_obj_t *screen;
-  lv_obj_t *label;
+  lv_obj_t *title;
+  lv_obj_t *value;
 
   screen = lv_screen_active();
-  lv_obj_set_style_bg_color(screen, lv_color_hex(0xFFEB3B), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(screen, lv_color_hex(0x102030), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
 
-  label = lv_label_create(screen);
-  lv_label_set_text(label, "LVGL OK");
-  lv_obj_set_style_text_color(label, lv_color_hex(0x202020), LV_PART_MAIN);
-  lv_obj_center(label);
+  title = lv_label_create(screen);
+  lv_label_set_text(title, "CPU temperature");
+  lv_obj_set_style_text_color(title, lv_color_hex(0xD0D8E0), LV_PART_MAIN);
+  lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 30);
+
+  value = lv_label_create(screen);
+  lv_label_set_text(value, "--.- C");
+  lv_obj_set_style_text_font(value, &lv_font_montserrat_48, LV_PART_MAIN);
+  lv_obj_set_style_text_color(value, lv_color_hex(0xFFEB3B), LV_PART_MAIN);
+  lv_obj_set_width(value, LV_PCT(100));
+  lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_align(value, LV_ALIGN_CENTER, 0, 10);
+
+  g_temp_value_label = value;
+  update_temp_label(g_temp_value_label);
+  (void) lv_timer_create(temp_timer_cb, TEMP_UPDATE_PERIOD_MS, NULL);
 }
 
 /**
  * @brief Start the display application.
  *
- * Initializes the board display, brings up the LVGL port, shows a basic yellow
- * test screen, and runs the LVGL timer loop.
+ * Initializes the board display, brings up the LVGL port, shows the CPU
+ * temperature screen, and runs the LVGL timer loop.
  *
  * @return EXIT_SUCCESS on normal process exit, EXIT_FAILURE on init failure.
  */
@@ -70,8 +168,8 @@ int main(void)
     return EXIT_FAILURE;
   }
 
-  create_test_screen();
-  SD_LOGI("lvgl test screen ready");
+  create_temp_screen();
+  SD_LOGI("temperature screen ready");
 
   while (1) {
     lv_timer_handler();

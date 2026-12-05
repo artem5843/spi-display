@@ -30,6 +30,11 @@ CROSS_CC      ?=
 CROSS_CFLAGS  ?=
 CROSS_LDFLAGS ?=
 
+# Zig cross-compile shortcut for Raspberry Pi B+ / piCore.
+ZIG        ?= zig
+ZIG_TARGET ?= arm-linux-musleabihf
+ZIG_CPU    ?= arm1176jzf_s
+
 ifneq ($(strip $(CROSS_CC)),)
 CC := $(CROSS_CC)
 endif
@@ -61,7 +66,7 @@ CFLAGS += -Werror
 endif
 
 .DEFAULT_GOAL := all
-.PHONY: all debug check run install uninstall format clean help
+.PHONY: all debug check run install uninstall format clean help zig
 
 all: $(TARGET)
 
@@ -82,6 +87,13 @@ check:
 
 run: $(TARGET)
 	./$(TARGET)
+
+zig:
+	$(MAKE) CROSS_CC="$(ZIG) cc -target $(ZIG_TARGET) -mcpu=$(ZIG_CPU)" \
+		CROSS_LDFLAGS="-static $(CROSS_LDFLAGS)" \
+		CROSS_CFLAGS="$(CROSS_CFLAGS)" \
+		BUILD_DIR=$(BUILD_DIR)/zig \
+		TARGET=$(BUILD_DIR)/zig/$(TARGET) all
 
 install: $(TARGET)
 	$(INSTALL) -d "$(DESTDIR)$(BINDIR)"
@@ -109,9 +121,10 @@ help:
 		'  uninstall  Remove the installed binary' \
 		'  format     Format sources with clang-format' \
 		'  clean      Remove build artifacts' \
+		'  zig        Cross-build for Pi B+ with zig (static)' \
 		'  help       Show this help' \
 		'' \
-		'Cross-compile (example for Pi B+ / piCore):' \
+		'Cross-compile (manual example):' \
 		'  make CROSS_CC="zig cc -target arm-linux-musleabihf -mcpu=arm1176jzf_s" CROSS_LDFLAGS="-static"'
 
 -include $(DEPS)

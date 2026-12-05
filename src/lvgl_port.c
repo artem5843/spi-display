@@ -44,13 +44,17 @@ static uint32_t lvgl_tick_ms(void)
 /**
  * @brief Flush an LVGL render area to the physical display.
  *
- * The pixel buffer is passed directly to display_present(). With
- * LV_COLOR_FORMAT_RGB565_SWAPPED configured in lv_conf.h, LVGL already stores
- * RGB565 pixels in the panel's big-endian byte order.
+ * In direct render mode LVGL provides a full-screen draw buffer and asks the
+ * driver to flush only the changed area. The source pointer must therefore be
+ * offset into that buffer, and each row must be sent using the full buffer
+ * stride.
+ *
+ * With LV_COLOR_FORMAT_RGB565_SWAPPED configured in lv_conf.h, RGB565 bytes
+ * are already in the panel's big-endian byte order.
  *
  * @param display LVGL display being flushed.
  * @param area Screen area described by the pixel buffer.
- * @param pixels Pointer to the first pixel in LVGL's native color format.
+ * @param pixels Pointer to the first pixel of the full draw buffer.
  */
 static void lvgl_flush_cb(lv_display_t * display, const lv_area_t * area,
                           uint8_t * pixels)
@@ -59,12 +63,23 @@ static void lvgl_flush_cb(lv_display_t * display, const lv_area_t * area,
   uint16_t y = (uint16_t) area->y1;
   uint16_t width = (uint16_t) (area->x2 - area->x1 + 1);
   uint16_t height = (uint16_t) (area->y2 - area->y1 + 1);
+  uint32_t stride_px = (uint32_t) lv_display_get_horizontal_resolution(display);
+  const uint16_t *buf = (const uint16_t *) pixels;
 
-  if (display_present(x, y, width, height, (const uint16_t *) pixels) != 0) {
-    /*
-     * LVGL must still be told the flush finished; otherwise rendering can
-     * stall. The error is visible on screen as missing content.
-     */
+  /*
+   * Fast path: contiguous rows (full-width flush). Otherwise send row by row,
+   * because the source area is a window inside the full-screen buffer.
+   */
+  if (x == 0 && width == (uint16_t) stride_px) {
+    (void) display_present(x, y, width, height, buf + ((uint32_t) y * stride_px));
+  } else {
+    for (uint16_t row = 0; row < height; row++) {
+      const uint16_t *row_pixels = buf + (((uint32_t) y + row) * stride_px + x);
+
+      if (display_present(x, (uint16_t) (y + row), width, 1, row_pixels) != 0) {
+        break;
+      }
+    }
   }
 
   lv_display_flush_ready(display);
