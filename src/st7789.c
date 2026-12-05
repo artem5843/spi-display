@@ -464,21 +464,24 @@ int st7789_fill_rect(uint16_t x, uint16_t y, uint16_t width,
 }
 
 /**
- * @brief Draw a native-endian RGB565 bitmap into a rectangle.
+ * @brief Draw an RGB565 bitmap into a rectangle.
+ *
+ * Pixels are streamed as raw bytes in chunks. The buffer must already be in
+ * panel byte order (big-endian RGB565), which matches LVGL's
+ * LV_COLOR_FORMAT_RGB565_SWAPPED format.
  *
  * @param x Left edge.
  * @param y Top edge.
  * @param width Bitmap width in pixels.
  * @param height Bitmap height in pixels.
- * @param pixels Source bitmap, row-major, native-endian RGB565.
+ * @param pixels Source bitmap, row-major, RGB565 in panel byte order.
  * @return 0 on success, -1 on failure with errno set.
  */
 int st7789_draw_bitmap(uint16_t x, uint16_t y, uint16_t width,
                        uint16_t height, const uint16_t *pixels)
 {
-  uint8_t chunk[ST7789_CHUNK_PIXELS * 2u];
+  const uint8_t *bytes = (const uint8_t *)pixels;
   size_t remaining;
-  size_t count;
 
   if (pixels == NULL || width == 0 || height == 0) {
     errno = EINVAL;
@@ -492,19 +495,16 @@ int st7789_draw_bitmap(uint16_t x, uint16_t y, uint16_t width,
     return -1;
   }
 
-  remaining = (size_t) width *height;
-
+  remaining = (size_t)width * (size_t)height * 2u;
   while (remaining > 0) {
-    count =
-        remaining > ST7789_CHUNK_PIXELS ? ST7789_CHUNK_PIXELS : remaining;
-    for (size_t index = 0; index < count; index++) {
-      chunk[2u * index] = (uint8_t) (pixels[index] >> 8);
-      chunk[2u * index + 1u] = (uint8_t) (pixels[index] & 0xFFu);
-    }
-    if (spi_write(chunk, count * 2u) != 0) {
+    size_t count = remaining > (ST7789_CHUNK_PIXELS * 2u)
+                       ? (ST7789_CHUNK_PIXELS * 2u)
+                       : remaining;
+
+    if (spi_write(bytes, count) != 0) {
       return -1;
     }
-    pixels += count;
+    bytes += count;
     remaining -= count;
   }
   return 0;

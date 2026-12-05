@@ -1,4 +1,4 @@
-# sysdisp - ST7789 SPI display driver for Raspberry Pi
+# sysdisp - ST7789 SPI display + LVGL application for Raspberry Pi
 #
 # Common targets:
 #   make            build the release binary
@@ -20,21 +20,20 @@ TARGET    := sysdisp
 BUILD_DIR ?= build
 SRC_DIR   := src
 INC_DIR   := include
+LVGL_DIR  ?= lvgl
 
+# Project sources (including the LVGL display port).
 SOURCES := $(wildcard $(SRC_DIR)/*.c)
 
-# Optional LVGL build: make LVGL=1
-ifeq ($(LVGL),1)
-LVGL_DIR     ?= lvgl
-LVGL_SOURCES := $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null)
-SOURCES      += $(LVGL_SOURCES) $(SRC_DIR)/lvgl_port.c
-CPPFLAGS     += -I$(LVGL_DIR) -I$(LVGL_DIR)/src
-endif
+# LVGL sources.
+# Requires lv_conf.h at the project root and the lvgl submodule in $(LVGL_DIR).
+LVGL_SOURCES := $(shell find $(LVGL_DIR)/src -type f -name '*.c' 2>/dev/null)
+SOURCES      += $(LVGL_SOURCES)
 
 OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPS    := $(OBJECTS:.o=.d)
 
-CPPFLAGS += -I$(INC_DIR) -D_POSIX_C_SOURCE=200809L $(EXTRA_CPPFLAGS)
+CPPFLAGS += -I. -I$(INC_DIR) -I$(LVGL_DIR) -D_POSIX_C_SOURCE=200809L $(EXTRA_CPPFLAGS)
 CFLAGS   ?= -O2 -g
 CFLAGS   += -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wformat=2 \
             -Wcast-align $(EXTRA_CFLAGS)
@@ -79,7 +78,7 @@ install: $(TARGET)
 uninstall:
 	rm -f "$(DESTDIR)$(BINDIR)/$(TARGET)"
 
-FORMAT_SOURCES := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(INC_DIR)/sysdisp/*.h)
+FORMAT_SOURCES := $(wildcard $(SRC_DIR)/*.c)                   $(wildcard $(INC_DIR)/sysdisp/*.h)                   $(wildcard $(INC_DIR)/lvglport/*.h)
 
 format:
 	clang-format -i $(FORMAT_SOURCES)

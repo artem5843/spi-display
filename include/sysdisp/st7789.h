@@ -130,17 +130,17 @@ int st7789_fill_rect(uint16_t x, uint16_t y, uint16_t width,
                      uint16_t height, uint16_t color);
 
 /**
- * @brief Draw a native-endian RGB565 bitmap into a rectangle.
+ * @brief Draw an RGB565 bitmap into a rectangle.
  *
- * Pixels are converted to the big-endian byte order expected by the panel and
- * streamed in bounded chunks, which makes the function suitable for partial
- * LVGL draw buffers.
+ * Pixels are streamed as raw bytes in chunks. The buffer must already be in
+ * panel byte order (big-endian RGB565), which matches LVGL when configured
+ * with LV_COLOR_FORMAT_RGB565_SWAPPED.
  *
  * @param x Left edge.
  * @param y Top edge.
  * @param width Bitmap width in pixels.
  * @param height Bitmap height in pixels.
- * @param pixels Source bitmap, row-major, native-endian RGB565.
+ * @param pixels Source bitmap, row-major, RGB565 in panel byte order.
  * @return 0 on success, -1 on failure with errno set.
  */
 int st7789_draw_bitmap(uint16_t x, uint16_t y, uint16_t width,

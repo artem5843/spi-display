@@ -60,16 +60,18 @@ int display_fill_rect(uint16_t x, uint16_t y, uint16_t width,
                       uint16_t height, uint16_t rgb565);
 
 /**
- * @brief Present a native-endian RGB565 bitmap at the given position.
+ * @brief Present an RGB565 bitmap at the given position.
  *
  * This is the single entry point a rendering backend, including LVGL, needs
- * in order to put pixels on the panel.
+ * in order to put pixels on the panel. The bitmap is written as raw bytes, so
+ * it must already use panel byte order (big-endian RGB565). This matches
+ * LVGL when configured with LV_COLOR_FORMAT_RGB565_SWAPPED.
  *
  * @param x Left edge.
  * @param y Top edge.
  * @param width Bitmap width in pixels.
  * @param height Bitmap height in pixels.
- * @param rgb565 Source bitmap, row-major, native-endian RGB565.
+ * @param rgb565 Source bitmap, row-major, RGB565 in panel byte order.
  * @return 0 on success, -1 on failure.
  */
 int display_present(uint16_t x, uint16_t y, uint16_t width,

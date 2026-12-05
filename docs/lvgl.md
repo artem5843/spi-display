@@ -22,56 +22,63 @@ Pin a release tag rather than tracking `master`.
 Copy the template and enable it:
 
 ```sh
-cp lvgl/lv_conf_template.h lvgl/lv_conf.h
+cp lvgl/lv_conf_template.h lv_conf.h
 ```
 
-In `lvgl/lv_conf.h`:
+In `lv_conf.h`:
 
 ```c
-#if 1                       /* enable the configuration file */
-#define LV_COLOR_DEPTH 16   /* RGB565, matches the driver */
-#define LV_USE_OS LV_OS_NONE
-#define LV_MEM_SIZE (128 * 1024U)
+#if 1
+#define LV_COLOR_DEPTH 16
+#define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565_SWAPPED
 ```
 
-The defaults are fine for a first test. Increase `LV_MEM_SIZE` if you add
-larger widgets or fonts.
+This project uses `LV_COLOR_FORMAT_RGB565_SWAPPED` so LVGL stores RGB565 bytes
+in the same big-endian order expected by the ST7789 panel. That avoids an extra
+byte swap in the flush path.
+
+`LV_OS_NONE` and a small static memory pool are also fine for this board.
 
 ## 3. Add the port
 
-Create `src/lvgl_port.c`. It initializes LVGL, creates the display, registers a
-flush callback and supplies a monotonic tick.
+Create `src/lvgl_port.c` and `include/lvglport/lvglport.h`. The port
+initializes LVGL, creates the display, registers a flush callback and supplies
+monotonic ticks.
 
 ```c
-#include "lvgl.h"
+#include "lvglport/lvglport.h"
 
 #include <stdint.h>
 #include <time.h>
 
+#include "lvgl.h"
+
 #include "sysdisp/board.h"
 #include "sysdisp/display.h"
 
-#define LVGL_BUFFER_LINES 40
-
-static uint16_t draw_buffer[BOARD_DISPLAY_WIDTH * LVGL_BUFFER_LINES];
+/* Two full-screen buffers for LV_DISPLAY_RENDER_MODE_DIRECT. */
+static uint16_t draw_buffer_1[BOARD_DISPLAY_WIDTH * BOARD_DISPLAY_HEIGHT];
+static uint16_t draw_buffer_2[BOARD_DISPLAY_WIDTH * BOARD_DISPLAY_HEIGHT];
 
 static uint32_t lvgl_tick_ms(void)
 {
     struct timespec now;
 
     clock_gettime(CLOCK_MONOTONIC, &now);
-    return (uint32_t)((uint64_t)now.tv_sec * 1000u + (uint64_t)now.tv_nsec / 1000000u);
+    return (uint32_t)((uint64_t)now.tv_sec * 1000u +
+                      (uint64_t)now.tv_nsec / 1000000u);
 }
 
-static void lvgl_flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
+static void lvgl_flush_cb(lv_display_t *display, const lv_area_t *area,
+                          uint8_t *pixels)
 {
+    uint16_t x = (uint16_t)area->x1;
+    uint16_t y = (uint16_t)area->y1;
     uint16_t width = (uint16_t)(area->x2 - area->x1 + 1);
     uint16_t height = (uint16_t)(area->y2 - area->y1 + 1);
 
-    if (display_present((uint16_t)area->x1, (uint16_t)area->y1, width, height,
-                        (const uint16_t *)pixels) == 0) {
-        lv_display_flush_ready(display);
-    }
+    (void)display_present(x, y, width, height, (const uint16_t *)pixels);
+    lv_display_flush_ready(display);
 }
 
 int lvgl_port_init(void)
@@ -81,16 +88,17 @@ int lvgl_port_init(void)
     lv_init();
     lv_tick_set_cb(lvgl_tick_ms);
 
-    display = lv_display_create(display_width(), display_height());
+    display = lv_display_create((int32_t)display_width(),
+                                (int32_t)display_height());
     if (display == NULL) {
         return -1;
     }
 
-    lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
-    lv_display_set_buffers(display, draw_buffer, NULL, sizeof(draw_buffer),
-                           LV_DISPLAY_RENDER_MODE_PARTIAL);
-    lv_display_set_flush_cb(display, lvgl_flush);
-
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565_SWAPPED);
+    lv_display_set_buffers(display, draw_buffer_1, draw_buffer_2,
+                           sizeof(draw_buffer_1),
+                           LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(display, lvgl_flush_cb);
     return 0;
 }
 ```
@@ -102,35 +110,45 @@ if (lvgl_port_init() != 0) {
     /* handle error */
 }
 
+create_test_screen();
+
 while (1) {
     lv_timer_handler();
-    struct timespec pause = {.tv_nsec = 5000000L};
-    nanosleep(&pause, NULL);
+    sleep_ms(5);
 }
 ```
 
+`LV_DISPLAY_RENDER_MODE_DIRECT` redraws only changed areas, but those areas may
+be written anywhere in the screen-sized buffer. Two full buffers fit a 240x240
+RGB565 panel (225 KiB total).
+
 ## 4. Build
 
-The Makefile has an opt-in hook:
+This project is LVGL-only. Build it with:
 
 ```sh
-make LVGL=1
+make
 ```
 
-It adds:
+The Makefile compiles:
 
-- `lvgl/src/**/*.c` to the build
-- `-Ilvgl -Ilvgl/src` to the include path
-- `src/lvgl_port.c` to the build
-
-No other build changes are needed as long as `lv_conf.h` is inside
-`lvgl`.
+- project sources from `src/` (including `src/lvgl_port.c`)
+- LVGL sources from `lvgl/src/**/*.c`
+- include paths `-I. -Iinclude -Ilvgl` so `lv_conf.h` is found at the project root
 
 ## Byte order
 
-`display_present()` expects **native-endian** RGB565 pixels and performs the
-swap to the panel's big-endian wire format. Keep LVGL's RGB565 buffers in
-native order; do not enable an additional byte-swap option.
+The ST7789 panel expects RGB565 pixels as bytes in big-endian order
+(high byte first). In this project the swap is handled by LVGL, not by the
+driver:
+
+- `lv_conf.h` sets `LV_COLOR_FORMAT_DEFAULT` / display color format to
+  `LV_COLOR_FORMAT_RGB565_SWAPPED`.
+- `display_present()` / `st7789_draw_bitmap()` send the pixel buffer bytes as-is.
+
+This means there is exactly one byte-order decision, and no extra per-pixel
+swap loop in the flush path. If you change the LVGL color format back to native
+`RGB565`, you must also restore byte swapping in the ST7789 driver.
 
 ## LVGL v8
 

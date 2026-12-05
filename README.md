@@ -187,7 +187,7 @@ Functions return `0` on success and `-1` on failure. System-call failures set
 
 ## LVGL
 
-The display facade already exposes the one primitive an LVGL port needs:
+The display facade exposes the one primitive the LVGL port needs:
 
 ```c
 int display_present(uint16_t x, uint16_t y,
@@ -195,19 +195,18 @@ int display_present(uint16_t x, uint16_t y,
                     const uint16_t *rgb565);
 ```
 
-`st7789_draw_bitmap()` converts native-endian RGB565 pixels to the big-endian
-byte order used by the panel and streams them in bounded chunks, so a partial
-LVGL render buffer works without a full-screen framebuffer.
+The LVGL port (`src/lvgl_port.c`) flushes LVGL render areas directly through
+`display_present()`. The project is configured for `LV_COLOR_FORMAT_RGB565_SWAPPED`,
+so LVGL provides RGB565 pixels already in the panel's big-endian byte order and
+the ST7789 driver streams them without an extra per-pixel swap.
 
-The Makefile includes an opt-in LVGL hook:
+Build (requires the `lvgl` submodule and `lv_conf.h`):
 
 ```sh
-make LVGL=1
+make
 ```
 
-It expects LVGL at `third_party/lvgl` and an LVGL port at `src/lvgl_port.c`.
-The full setup, an example port and a v8/v9 API note are in
-[docs/lvgl.md](docs/lvgl.md).
+More details are in [docs/lvgl.md](docs/lvgl.md).
 
 ## Troubleshooting
 

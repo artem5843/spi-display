@@ -1,63 +1,80 @@
 /**
  * @file main.c
- * @brief Application entry point and display smoke test.
+ * @brief Application entry point.
  */
 
 #include <stdlib.h>
+#include <time.h>
 
+#include "lvgl.h"
+
+#include "lvglport/lvglport.h"
 #include "sysdisp/display.h"
 #include "sysdisp/log.h"
 
 /**
- * @brief Draw three vertical color bars using the display facade.
+ * @brief Sleep for the given number of milliseconds.
  *
- * The bars exercise full-screen clear and windowed fills, which is enough to
- * verify SPI, GPIO and panel initialization.
+ * Used to pace the LVGL timer handler loop.
  *
- * @return 0 on success, -1 if any write fails.
+ * @param milliseconds Delay duration in milliseconds.
  */
-static int draw_test_pattern(void)
+static void sleep_ms(unsigned int milliseconds)
 {
-  uint16_t width = display_width();
-  uint16_t height = display_height();
-  uint16_t bar_width = (uint16_t) (width / 3u);
-  uint16_t last_width = (uint16_t) (width - 2u * bar_width);
+  struct timespec req;
 
-  if (display_clear(0x0000u) != 0) {
-    return -1;
-  }
-  if (display_fill_rect(0, 0, bar_width, height, 0xF800u) != 0) {
-    return -1;
-  }
-  if (display_fill_rect(bar_width, 0, bar_width, height, 0x07E0u) != 0) {
-    return -1;
-  }
-  if (display_fill_rect
-      ((uint16_t) (2u * bar_width), 0, last_width, height, 0x001Fu) != 0) {
-    return -1;
-  }
-  return 0;
+  req.tv_sec = (time_t) (milliseconds / 1000u);
+  req.tv_nsec = (long) (milliseconds % 1000u) * 1000000L;
+  nanosleep(&req, NULL);
 }
 
 /**
- * @brief Initialize the display, draw the test pattern and release resources.
+ * @brief Create a minimal LVGL screen used to verify the display port.
  *
- * @return EXIT_SUCCESS on success, EXIT_FAILURE on failure.
+ * Sets a yellow background and places a centered label so a successful bring-up
+ * is visible without input devices.
+ */
+static void create_test_screen(void)
+{
+  lv_obj_t *screen;
+  lv_obj_t *label;
+
+  screen = lv_screen_active();
+  lv_obj_set_style_bg_color(screen, lv_color_hex(0xFFEB3B), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
+
+  label = lv_label_create(screen);
+  lv_label_set_text(label, "LVGL OK");
+  lv_obj_set_style_text_color(label, lv_color_hex(0x202020), LV_PART_MAIN);
+  lv_obj_center(label);
+}
+
+/**
+ * @brief Start the display application.
+ *
+ * Initializes the board display, brings up the LVGL port, shows a basic yellow
+ * test screen, and runs the LVGL timer loop.
+ *
+ * @return EXIT_SUCCESS on normal process exit, EXIT_FAILURE on init failure.
  */
 int main(void)
 {
-  SD_LOGI("sysdisp starting");
+  SD_LOGI("spi display starting");
 
   if (display_init() != 0) {
     return EXIT_FAILURE;
   }
-  if (draw_test_pattern() != 0) {
-    SD_LOGE("failed to draw test pattern");
+  if (lvgl_port_init() != 0) {
+    SD_LOGE("lvgl port init failed");
     display_shutdown();
     return EXIT_FAILURE;
   }
 
-  SD_LOGI("test pattern drawn");
-  display_shutdown();
-  return EXIT_SUCCESS;
+  create_test_screen();
+  SD_LOGI("lvgl test screen ready");
+
+  while (1) {
+    lv_timer_handler();
+    sleep_ms(5);
+  }
 }
