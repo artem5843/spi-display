@@ -40,8 +40,8 @@ ifneq ($(strip $(CROSS_CC)),)
 CC := $(CROSS_CC)
 endif
 
-# Project sources (including the LVGL display port).
-SOURCES := $(wildcard $(SRC_DIR)/*.c)
+# Project sources (including the LVGL display port and app modules).
+SOURCES := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(SRC_DIR)/apps/*.c)
 
 # Project-only object files (kept separate from LVGL so `make clean` doesn't
 # force a full LVGL rebuild).
@@ -109,7 +109,7 @@ install: $(TARGET)
 uninstall:
 	rm -f "$(DESTDIR)$(BINDIR)/$(TARGET)"
 
-FORMAT_SOURCES := $(wildcard $(SRC_DIR)/*.c)                   $(wildcard $(INC_DIR)/sysdisp/*.h)                   $(wildcard $(INC_DIR)/lvglport/*.h)
+FORMAT_SOURCES := $(wildcard $(SRC_DIR)/*.c)                   $(wildcard $(SRC_DIR)/apps/*.c)                   $(wildcard $(INC_DIR)/sysdisp/*.h)                   $(wildcard $(INC_DIR)/sysdisp/app/*.h)                   $(wildcard $(INC_DIR)/lvglport/*.h)
 
 format:
 	clang-format -i $(FORMAT_SOURCES)

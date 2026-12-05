@@ -316,8 +316,8 @@ src/
   net_server.c      # TCP accept/read/write, framing
   msg_queue.c       # ring buffer for net->ui messages
   apps/
-    app_temp.c      # extracted current CPU temp screen
-    app_clock.c     # example native screen (phase 1/2)
+    app_sysmon.c    # system metrics screen (cpu, memory, disk space)
+    app_clock.c     # system date and time
     app_ui_engine.c # protocol-driven renderer (phase 2)
 docs/
   implementation-plan.md
@@ -345,16 +345,22 @@ Acceptance:
 ### Phase 1 — Refactor into display server core
 
 Deliverables:
-- Extract screen creation from `main.c` into `apps/app_temp.c`.
-- Introduce `sd_app_t` and `app_mgr` (`init`, `show`, `get_active`, `dispatch_data`).
+- Extract screen creation from `main.c` into `apps/app_sysmon.c`
+  (renamed from `app_temp`; it will show more than CPU temperature later).
+- Introduce `sd_app_t` (`include/sysdisp/app/app.h`) and `app_mgr`
+  (`include/sysdisp/app/app_mgr.h`, `src/app_mgr.c`) with `init`, `show`,
+  `get_active`, `dispatch_data`, and `shutdown`.
 - `main.c` owns only: `display_init()`, `lvgl_port_init()`, `app_mgr_init()`,
-  show default app, run LVGL loop.
-- Define app lifecycle rules (create/destroy on switch; or create-once — decide
-  and document; default: create-on-switch for low memory).
+  show default app (`sysmon`), run LVGL loop.
+- Define app lifecycle rules: create-on-switch (destroy the active app's UI
+  and timers before creating the new app's UI). This is the low-memory
+  default for the Pi B+ and keeps no dangling LVGL callbacks across switches.
 
 Acceptance:
-- Behavior identical to today.
+- Behavior identical to today (same CPU temp screen, same dimming test).
+- `make` / `make check` build cleanly for all project sources.
 - Switching API exists internally (even if only one app registered).
+- App destroy releases timers/LVGL objects; no dangling callbacks.
 
 ### Phase 2 — Network control (native mode)
 
