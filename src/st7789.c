@@ -40,6 +40,21 @@
 #define ST7789_CMD_DISPON 0x29u
 
 /**
+ * @brief Turn the display off (blank). Panel RAM is retained.
+ */
+#define ST7789_CMD_DISPOFF 0x28u
+
+/**
+ * @brief Enter sleep mode. Oscillator off, minimal panel power.
+ */
+#define ST7789_CMD_SLPIN 0x10u
+
+/**
+ * @brief Exit sleep mode.
+ */
+#define ST7789_CMD_SLPOUT 0x11u
+
+/**
  * @brief Set the column address window.
  */
 #define ST7789_CMD_CASET 0x2Au
@@ -508,4 +523,127 @@ int st7789_draw_bitmap(uint16_t x, uint16_t y, uint16_t width,
     remaining -= count;
   }
   return 0;
+}
+
+/**
+ * @brief Send a single display control command with no data.
+ *
+ * @param command Command opcode.
+ * @return 0 on success, -1 on failure.
+ */
+static int st7789_send_control(uint8_t command)
+{
+  if (gpio_write(panel_config.pin_dc, false) != 0) {
+    return -1;
+  }
+  return spi_write(&command, 1);
+}
+
+/**
+ * @brief Turn the display off (blank). Panel RAM is retained.
+ *
+ * Uses the DISPOFF command. Requires the panel to be initialized.
+ *
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int st7789_display_off(void)
+{
+  if (!panel_ready) {
+    errno = ENODEV;
+    return -1;
+  }
+  return st7789_send_control(ST7789_CMD_DISPOFF);
+}
+
+/**
+ * @brief Turn the display on.
+ *
+ * Uses the DISPON command. Requires the panel to be initialized.
+ *
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int st7789_display_on(void)
+{
+  if (!panel_ready) {
+    errno = ENODEV;
+    return -1;
+  }
+  return st7789_send_control(ST7789_CMD_DISPON);
+}
+
+/**
+ * @brief Enter sleep mode (SLPIN).
+ *
+ * The display controller oscillator stops and panel power drops to a minimum.
+ * Requires the panel to be initialized. A subsequent wake-up must use
+ * st7789_display_on() or st7789_sleep_out().
+ *
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int st7789_sleep_in(void)
+{
+  if (!panel_ready) {
+    errno = ENODEV;
+    return -1;
+  }
+  if (st7789_send_control(ST7789_CMD_SLPIN) != 0) {
+    return -1;
+  }
+  st7789_delay_ms(10);
+  return 0;
+}
+
+/**
+ * @brief Exit sleep mode (SLPOUT).
+ *
+ * Requires the panel to be initialized. Waits for the oscillator to stabilize
+ * before returning.
+ *
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int st7789_sleep_out(void)
+{
+  if (!panel_ready) {
+    errno = ENODEV;
+    return -1;
+  }
+  if (st7789_send_control(ST7789_CMD_SLPOUT) != 0) {
+    return -1;
+  }
+  st7789_delay_ms(120);
+  return 0;
+}
+
+/**
+ * @brief Convenience: turn the whole display on or off.
+ *
+ * Uses DISPON / DISPOFF. The panel keeps its frame buffer contents, so this
+ * is suitable for short idle blanking.
+ *
+ * @param on true to turn on, false to blank.
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int st7789_display_set_power(bool on)
+{
+  if (on) {
+    return st7789_display_on();
+  }
+  return st7789_display_off();
+}
+
+/**
+ * @brief Convenience: put the panel to sleep or wake it.
+ *
+ * Uses SLPIN / SLPOUT. This is the deepest software-controlled power state
+ * and requires a wake-up delay after SLPOUT.
+ *
+ * @param sleep true to sleep, false to wake.
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int st7789_display_set_sleep(bool sleep)
+{
+  if (sleep) {
+    return st7789_sleep_in();
+  }
+  return st7789_sleep_out();
 }

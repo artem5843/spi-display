@@ -66,4 +66,23 @@
 #define BOARD_DISPLAY_INVERT true
 #endif
 
+/** @brief GPIO connected to the panel backlight.
+ *
+ * Wire the panel BLK pin to this GPIO instead of 3.3 V to control the
+ * backlight from software. Default is GPIO 18 (board pin 12), which is PWM-
+ * capable on the Pi B+. Leave the default and wire BLK to 3.3 V if you do not
+ * want software backlight control.
+ */
+#ifndef BOARD_PIN_BACKLIGHT
+#define BOARD_PIN_BACKLIGHT 18u
+#endif
+
+/** @brief Backlight active level.
+ *
+ * true: backlight on when GPIO is high. false: backlight on when GPIO is low.
+ */
+#ifndef BOARD_BACKLIGHT_ACTIVE_HIGH
+#define BOARD_BACKLIGHT_ACTIVE_HIGH true
+#endif
+
 #endif

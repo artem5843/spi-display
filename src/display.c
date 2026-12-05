@@ -6,6 +6,7 @@
 #include "sysdisp/display.h"
 
 #include "sysdisp/board.h"
+#include "sysdisp/gpio.h"
 #include "sysdisp/log.h"
 #include "sysdisp/st7789.h"
 
@@ -41,6 +42,23 @@ int display_init(void)
     SD_LOGE("display initialization failed");
     return -1;
   }
+
+  /* Configure the backlight GPIO as an output and turn it on by default. */
+  if (BOARD_PIN_BACKLIGHT != 0u) {
+    if (gpio_set_output(BOARD_PIN_BACKLIGHT) != 0) {
+      SD_LOGE("cannot configure backlight GPIO %u", BOARD_PIN_BACKLIGHT);
+      st7789_deinit();
+      return -1;
+    }
+    if (display_backlight_set(true) != 0) {
+      SD_LOGW("cannot set backlight GPIO %u", BOARD_PIN_BACKLIGHT);
+    } else {
+      SD_LOGI("backlight GPIO %u configured (active %s)",
+              BOARD_PIN_BACKLIGHT,
+              BOARD_BACKLIGHT_ACTIVE_HIGH ? "high" : "low");
+    }
+  }
+
   return 0;
 }
 
@@ -49,6 +67,8 @@ int display_init(void)
  */
 void display_shutdown(void)
 {
+  /* Turn the backlight off before releasing the panel. */
+  (void) display_backlight_set(false);
   st7789_deinit();
 }
 
@@ -113,4 +133,79 @@ int display_present(uint16_t x, uint16_t y, uint16_t width,
                     uint16_t height, const uint16_t *rgb565)
 {
   return st7789_draw_bitmap(x, y, width, height, rgb565);
+}
+
+/**
+ * @brief Put the display to sleep (SLPIN).
+ *
+ * @return 0 on success, -1 on failure.
+ */
+int display_sleep(void)
+{
+  return st7789_sleep_in();
+}
+
+/**
+ * @brief Wake the display from sleep (SLPOUT + DISPON).
+ *
+ * @return 0 on success, -1 on failure.
+ */
+int display_wake(void)
+{
+  int result;
+
+  result = st7789_sleep_out();
+  if (result != 0) {
+    return result;
+  }
+  return st7789_display_on();
+}
+
+/**
+ * @brief Blank or un-blank the display without sleeping.
+ *
+ * @param on true to show, false to blank.
+ * @return 0 on success, -1 on failure.
+ */
+int display_set_power(bool on)
+{
+  return st7789_display_set_power(on);
+}
+
+/**
+ * @brief Set the backlight on or off.
+ *
+ * Requires BOARD_PIN_BACKLIGHT wired to the panel BLK pin. If no backlight
+ * GPIO is configured, this function succeeds but does nothing.
+ *
+ * @param on true to enable backlight, false to disable.
+ * @return 0 on success, -1 on failure.
+ */
+int display_backlight_set(bool on)
+{
+  unsigned int pin = BOARD_PIN_BACKLIGHT;
+  bool level;
+
+  if (pin == 0u) {
+    /* No backlight GPIO configured; nothing to do. */
+    return 0;
+  }
+
+  level = on ? BOARD_BACKLIGHT_ACTIVE_HIGH : !BOARD_BACKLIGHT_ACTIVE_HIGH;
+  return gpio_write(pin, level);
+}
+
+/**
+ * @brief Set the backlight brightness (0 = off, 100 = full).
+ *
+ * Currently only on/off is implemented: 0 turns the backlight off, any
+ * non-zero value turns it on at full brightness. PWM dimming can be added
+ * later by wiring BOARD_PIN_BACKLIGHT to a PWM-capable GPIO.
+ *
+ * @param percent Brightness in percent, 0 to 100.
+ * @return 0 on success, -1 on failure.
+ */
+int display_backlight_set_brightness(uint8_t percent)
+{
+  return display_backlight_set(percent != 0u);
 }

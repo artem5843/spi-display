@@ -146,4 +146,41 @@ int st7789_fill_rect(uint16_t x, uint16_t y, uint16_t width,
 int st7789_draw_bitmap(uint16_t x, uint16_t y, uint16_t width,
                        uint16_t height, const uint16_t * pixels);
 
+/*============================================================================
+ * Display power / sleep control (ST7789 commands)
+ *============================================================================*/
+
+/** @brief Turn the display off (blank). Panel RAM is retained. */
+int st7789_display_off(void);
+
+/** @brief Turn the display on. */
+int st7789_display_on(void);
+
+/** @brief Enter sleep mode (SLPIN). Oscillator off, minimal panel power. */
+int st7789_sleep_in(void);
+
+/** @brief Exit sleep mode (SLPOUT). */
+int st7789_sleep_out(void);
+
+/**
+ * @brief Convenience: turn the whole display on or off.
+ *
+ * Uses DISPON / DISPOFF. The panel keeps its frame buffer contents.
+ *
+ * @param on true to turn on, false to blank.
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int st7789_display_set_power(bool on);
+
+/**
+ * @brief Convenience: put the panel to sleep or wake it.
+ *
+ * Uses SLPIN / SLPOUT. This is the deepest software-controlled power state
+ * and requires a wake-up delay after SLPOUT.
+ *
+ * @param sleep true to sleep, false to wake.
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int st7789_display_set_sleep(bool sleep);
+
 #endif

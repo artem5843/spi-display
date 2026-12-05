@@ -135,6 +135,47 @@ build-tunable, avoid unbounded allocations (use `SD_FRAME_MAX_PAYLOAD`), and
 monitor RSS in the soak test (Phase 4). Do not rely on swap for UI smoothness:
 it lives on the SD card and is orders of magnitude slower than RAM.
 
+## Power management (Pi B+, no extra components required)
+
+The ST7789 controller supports software sleep and blanking entirely over SPI,
+so **Phase 1 needs no hardware changes**:
+
+- `DISPOFF` / `DISPON` — blank or un-blank the display; panel RAM is retained.
+  Fast, suitable for short idle blanking.
+- `SLPIN` / `SLPOUT` — enter/exit deep sleep mode; oscillator off, minimal
+  panel power. Requires a ~120 ms wake-up delay after `SLPOUT`. Suitable for
+  longer idle periods (for example, after the keepalive timeout returns to the
+  default screen).
+
+The backlight is a separate concern: `BLK` is hardwired to 3.3 V by default, so
+the LEDs stay on even when the panel is asleep. To control the backlight from
+software, rewire `BLK` from 3.3 V to a GPIO (one jumper, no new components).
+
+Recommended wiring:
+
+| Panel pin | Pi signal | GPIO | Board pin | Purpose |
+|-----------|-----------|------|-----------|---------|
+| BLK | GPIO 18 (PWM0) | 18 | Pin 12 | Backlight on/off (+ optional PWM dimming later) |
+
+`BOARD_PIN_BACKLIGHT` defaults to `18u` in `board.h`. Set it to `0` to disable
+backlight control (leave BLK on 3.3 V). `BOARD_BACKLIGHT_ACTIVE_HIGH` selects
+the polarity (default: high = on).
+
+Facade functions (in `include/sysdisp/display.h`):
+
+- `display_sleep()` / `display_wake()` — SLPIN / SLPOUT + DISPON
+- `display_set_power(bool on)` — DISPOFF / DISPON
+- `display_backlight_set(bool on)` — GPIO on/off
+- `display_backlight_set_brightness(uint8_t percent)` — 0 = off, non-zero =
+  full (PWM dimming is a future upgrade; GPIO 18 is PWM-capable)
+
+The backlight GPIO is configured as an output and turned on by default during
+`display_init()`, and turned off during `display_shutdown()`.
+
+Usage in the server: after the keepalive timeout or `RELEASE`, the app manager
+switches to the default screen, blanks it with `display_set_power(false)` (or
+`sleep()` for longer absences), and wakes/un-blanks when a new screen is shown.
+
 Add a `display_flush` byte counter if SPI throughput needs tuning later.
 
 ## Protocol (draft)
@@ -276,9 +317,11 @@ Deliverables:
 - Record current behavior as baseline (`build/zig/sysdisp`, temp screen works).
 - Add/confirm a clean build target for host-side checks where possible.
 - Document runtime assumptions (SPI device, thermal zone path, root access).
+- Record backlight wiring state (BLK to 3.3 V or to GPIO) as a deployment note.
 
 Acceptance:
 - No functional change; existing temp screen still works.
+- Backlight defaults to on; `display_backlight_set(false)` compiles and links.
 
 ### Phase 1 — Refactor into display server core
 
@@ -331,7 +374,10 @@ Acceptance:
 Deliverables:
 - Keepalive timeout (no requests/`PING` within N seconds), reconnect handling,
   single active controller policy.
-- Default-screen fallback on timeout/disconnect/release.
+- Default-screen fallback on timeout/disconnect/release: blank the panel with
+  `display_set_power(false)` (or `display_sleep()` for longer absences) and
+  turn the backlight off with `display_backlight_set(false)`; wake/un-blank
+  when a new screen is shown.
 - Structured logs (connection id, message type, drops, response status).
 - Graceful shutdown path (`SIGINT`/`SIGTERM`): stop net thread, destroy app,
   `display_shutdown()`.
@@ -340,6 +386,8 @@ Deliverables:
 Acceptance:
 - Killing the client or stopping `PING`s does not wedge the display.
 - Server recovers from repeated connect/disconnect cycles.
+- After timeout/release, panel is blanked and backlight is off; showing a new
+  screen restores both.
 
 ### Phase 5 — Protocol-driven UI engine
 
@@ -416,7 +464,8 @@ Acceptance:
 | Protocol grows ad hoc | incompatibility | versioned `HELLO`, explicit caps, reserved message range |
 | piCore persistence confusion | lost deploy changes | package as tcz + `/opt` config + filetool backup/onboot |
 | ARMv6/toolchain mismatch | binary won't run | keep `make zig` target pinned to `arm1176jzf_s` |
-| No backlight / power management | display always on | optional backlight GPIO + `SLPOUT`/`DISPON` sleep for idle screen |
+| Backlight always on (BLK to 3.3 V) | wasted power when idle | `BOARD_PIN_BACKLIGHT=18` + `display_backlight_set()`; optional rewire to GPIO 18 (pin 12) |
+| Panel sleep not used | panel power always on | `display_sleep()`/`display_wake()` (SLPIN/SLPOUT) and `display_set_power()` (DISPOFF/DISPON) implemented; wired into keepalive timeout fallback |
 
 ## Open questions
 
