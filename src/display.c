@@ -3,12 +3,17 @@
  * @brief Board-level display facade built on the ST7789 driver.
  */
 
+#define _DEFAULT_SOURCE
+
 #include "sysdisp/display.h"
 
 #include "sysdisp/board.h"
 #include "sysdisp/gpio.h"
 #include "sysdisp/log.h"
 #include "sysdisp/st7789.h"
+
+#include <pthread.h>
+#include <unistd.h>
 
 /**
  * @brief Panel configuration derived from the board defaults.
@@ -26,6 +31,62 @@ static const st7789_config_t display_config = {
   .rotation = BOARD_DISPLAY_ROTATION,
   .invert = BOARD_DISPLAY_INVERT,
 };
+
+/** @brief Backlight brightness in percent (0 = off, 100 = full). */
+static volatile uint8_t g_backlight_brightness = 100u;
+
+/** @brief True when the backlight PWM thread is running. */
+static volatile bool g_pwm_running = false;
+
+/** @brief Handle of the backlight PWM thread. */
+static pthread_t g_pwm_thread;
+
+/** @brief PWM period in microseconds (100 Hz = 10 ms). */
+#define BACKLIGHT_PWM_PERIOD_US 10000u
+
+/**
+ * @brief Backlight software PWM thread.
+ *
+ * Toggles the backlight GPIO at 100 Hz with a duty cycle matching
+ * g_backlight_brightness. Runs until g_pwm_running becomes false.
+ *
+ * @param arg Unused.
+ * @return NULL.
+ */
+static void *backlight_pwm_thread(void *arg)
+{
+  (void) arg;
+
+  while (g_pwm_running) {
+    uint8_t brightness = g_backlight_brightness;
+
+    if (brightness == 0u) {
+      gpio_write(BOARD_PIN_BACKLIGHT, (bool) !BOARD_BACKLIGHT_ACTIVE_HIGH);
+      usleep(BACKLIGHT_PWM_PERIOD_US);
+    } else if (brightness == 100u) {
+      gpio_write(BOARD_PIN_BACKLIGHT, BOARD_BACKLIGHT_ACTIVE_HIGH);
+      usleep(BACKLIGHT_PWM_PERIOD_US);
+    } else {
+      /* On phase. */
+      gpio_write(BOARD_PIN_BACKLIGHT, BOARD_BACKLIGHT_ACTIVE_HIGH);
+      usleep((useconds_t)
+             (BACKLIGHT_PWM_PERIOD_US * (uint32_t) brightness / 100u));
+
+      /* Off phase. */
+      gpio_write(BOARD_PIN_BACKLIGHT, (bool) !BOARD_BACKLIGHT_ACTIVE_HIGH);
+      usleep((useconds_t)
+             (BACKLIGHT_PWM_PERIOD_US * (uint32_t) (100u - brightness) /
+              100u));
+    }
+  }
+
+  /* Leave the backlight off when the thread stops. */
+  if (BOARD_PIN_BACKLIGHT != 0u) {
+    (void) gpio_write(BOARD_PIN_BACKLIGHT,
+                      (bool) !BOARD_BACKLIGHT_ACTIVE_HIGH);
+  }
+  return NULL;
+}
 
 /**
  * @brief Initialize the display described by board.h.
@@ -67,8 +128,18 @@ int display_init(void)
  */
 void display_shutdown(void)
 {
-  /* Turn the backlight off before releasing the panel. */
-  (void) display_backlight_set(false);
+  /* Stop the backlight PWM thread first. */
+  if (g_pwm_running) {
+    g_pwm_running = false;
+    (void) pthread_join(g_pwm_thread, NULL);
+  }
+
+  /* Turn the backlight off directly (PWM thread already left it off). */
+  if (BOARD_PIN_BACKLIGHT != 0u) {
+    (void) gpio_write(BOARD_PIN_BACKLIGHT,
+                      (bool) !BOARD_BACKLIGHT_ACTIVE_HIGH);
+  }
+
   st7789_deinit();
 }
 
@@ -183,29 +254,39 @@ int display_set_power(bool on)
  */
 int display_backlight_set(bool on)
 {
-  unsigned int pin = BOARD_PIN_BACKLIGHT;
-  bool level;
-
-  if (pin == 0u) {
-    /* No backlight GPIO configured; nothing to do. */
-    return 0;
-  }
-
-  level = on ? BOARD_BACKLIGHT_ACTIVE_HIGH : !BOARD_BACKLIGHT_ACTIVE_HIGH;
-  return gpio_write(pin, level);
+  return display_backlight_set_brightness(on ? 100u : 0u);
 }
 
 /**
  * @brief Set the backlight brightness (0 = off, 100 = full).
  *
- * Currently only on/off is implemented: 0 turns the backlight off, any
- * non-zero value turns it on at full brightness. PWM dimming can be added
- * later by wiring BOARD_PIN_BACKLIGHT to a PWM-capable GPIO.
+ * Uses software PWM on BOARD_PIN_BACKLIGHT at 100 Hz. The duty cycle
+ * matches the requested percent. Requires BOARD_PIN_BACKLIGHT wired to the
+ * panel BLK pin. If no backlight GPIO is configured, this function succeeds
+ * but does nothing.
  *
  * @param percent Brightness in percent, 0 to 100.
  * @return 0 on success, -1 on failure.
  */
 int display_backlight_set_brightness(uint8_t percent)
 {
-  return display_backlight_set(percent != 0u);
+  if (BOARD_PIN_BACKLIGHT == 0u) {
+    /* No backlight GPIO configured; nothing to do. */
+    return 0;
+  }
+
+  g_backlight_brightness = percent;
+
+  /* Start the PWM thread on first use. */
+  if (!g_pwm_running) {
+    g_pwm_running = true;
+    if (pthread_create(&g_pwm_thread, NULL, backlight_pwm_thread, NULL)
+        != 0) {
+      g_pwm_running = false;
+      SD_LOGE("cannot start backlight PWM thread");
+      return -1;
+    }
+  }
+
+  return 0;
 }

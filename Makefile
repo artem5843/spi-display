@@ -17,7 +17,7 @@ PREFIX  ?= /usr/local
 BINDIR  ?= $(PREFIX)/bin
 
 TARGET    := sysdisp
-BUILD_DIR ?= build
+BUILD_DIR ?= build/cc
 SRC_DIR   := src
 INC_DIR   := include
 LVGL_DIR  ?= lvgl
@@ -42,6 +42,11 @@ endif
 # Project sources (including the LVGL display port).
 SOURCES := $(wildcard $(SRC_DIR)/*.c)
 
+# Project-only object files (kept separate from LVGL so `make clean` doesn't
+# force a full LVGL rebuild).
+PROJECT_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(SOURCES))
+PROJECT_DEPS    := $(PROJECT_OBJECTS:.o=.d)
+
 # LVGL sources.
 # Requires lv_conf.h at the project root and the lvgl submodule in $(LVGL_DIR).
 LVGL_SOURCES := $(shell find $(LVGL_DIR)/src -type f -name '*.c' 2>/dev/null)
@@ -56,6 +61,7 @@ CFLAGS   += -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wfor
             -Wcast-align $(CROSS_CFLAGS) $(EXTRA_CFLAGS)
 LDFLAGS  += $(CROSS_LDFLAGS) $(EXTRA_LDFLAGS)
 LDLIBS   ?=
+LDLIBS   += -lpthread
 
 ifeq ($(DEBUG),1)
 CFLAGS := $(filter-out -O2 -O3 -Os,$(CFLAGS)) -O0 -g3 -DSD_DEBUG
@@ -92,8 +98,8 @@ zig:
 	$(MAKE) CROSS_CC="$(ZIG) cc -target $(ZIG_TARGET) -mcpu=$(ZIG_CPU)" \
 		CROSS_LDFLAGS="-static $(CROSS_LDFLAGS)" \
 		CROSS_CFLAGS="$(CROSS_CFLAGS)" \
-		BUILD_DIR=$(BUILD_DIR)/zig \
-		TARGET=$(BUILD_DIR)/zig/$(TARGET) all
+		BUILD_DIR=build/zig \
+		TARGET=build/zig/$(TARGET) all
 
 install: $(TARGET)
 	$(INSTALL) -d "$(DESTDIR)$(BINDIR)"
@@ -108,6 +114,11 @@ format:
 	clang-format -i $(FORMAT_SOURCES)
 
 clean:
+	rm -f $(PROJECT_OBJECTS) $(PROJECT_DEPS) $(TARGET)
+
+# Full clean: removes LVGL object cache too. Use only when you really want
+# to rebuild LVGL from scratch.
+distclean:
 	rm -rf $(BUILD_DIR) $(TARGET)
 
 help:
@@ -120,7 +131,8 @@ help:
 		'  install    Install to $(DESTDIR)$(PREFIX)/bin' \
 		'  uninstall  Remove the installed binary' \
 		'  format     Format sources with clang-format' \
-		'  clean      Remove build artifacts' \
+		'  clean      Remove project build artifacts (keeps LVGL cache)' \
+		'  distclean  Remove all build artifacts including LVGL cache' \
 		'  zig        Cross-build for Pi B+ with zig (static)' \
 		'  help       Show this help' \
 		'' \

@@ -19,8 +19,26 @@
 /** @brief Temperature refresh period in milliseconds. */
 #define TEMP_UPDATE_PERIOD_MS 5000u
 
+/** @brief Delay before backlight dimming starts, in milliseconds. */
+#define DIMMING_START_DELAY_MS 5000u
+
+/** @brief Interval between dimming steps, in milliseconds. */
+#define DIMMING_STEP_INTERVAL_MS 1000u
+
+/** @brief Brightness reduction per step, in percent. */
+#define DIMMING_STEP_PERCENT 10u
+
+/** @brief Final target brightness, in percent. */
+#define DIMMING_TARGET_PERCENT 10u
+
 /** @brief Label showing the current CPU temperature value. */
 static lv_obj_t *g_temp_value_label;
+
+/** @brief Elapsed time since start, in milliseconds. */
+static uint32_t g_dim_elapsed_ms = 0u;
+
+/** @brief Current dimming brightness in percent. */
+static uint8_t g_dim_brightness = 100u;
 
 /**
  * @brief Sleep for the given number of milliseconds.
@@ -114,6 +132,48 @@ static void temp_timer_cb(lv_timer_t * timer)
 }
 
 /**
+ * @brief LVGL timer callback that gradually dims the backlight.
+ *
+ * Starts dimming after DIMMING_START_DELAY_MS, then reduces brightness by
+ * DIMMING_STEP_PERCENT every DIMMING_STEP_INTERVAL_MS until the target is
+ * reached. Deletes itself when done.
+ *
+ * @param timer LVGL timer (unused).
+ */
+static void dimming_test_timer_cb(lv_timer_t * timer)
+{
+  (void) timer;
+
+  g_dim_elapsed_ms += DIMMING_STEP_INTERVAL_MS;
+
+  if (g_dim_elapsed_ms < DIMMING_START_DELAY_MS) {
+    return;
+  }
+
+  if (g_dim_brightness > DIMMING_TARGET_PERCENT) {
+    g_dim_brightness = (uint8_t) (g_dim_brightness - DIMMING_STEP_PERCENT);
+    if (g_dim_brightness < DIMMING_TARGET_PERCENT) {
+      g_dim_brightness = DIMMING_TARGET_PERCENT;
+    }
+
+    if (display_backlight_set_brightness(g_dim_brightness) != 0) {
+      SD_LOGE("dimming test: cannot set backlight brightness to %u%%",
+              g_dim_brightness);
+      lv_timer_del(timer);
+      return;
+    }
+
+    SD_LOGI("dimming test: backlight %u%%", g_dim_brightness);
+
+    if (g_dim_brightness == DIMMING_TARGET_PERCENT) {
+      SD_LOGI("dimming test: reached target brightness %u%%, stopping",
+              DIMMING_TARGET_PERCENT);
+      lv_timer_del(timer);
+    }
+  }
+}
+
+/**
  * @brief Create the temperature display screen.
  *
  * Creates a simple dark screen with a title and a large temperature value
@@ -170,6 +230,10 @@ int main(void)
 
   create_temp_screen();
   SD_LOGI("temperature screen ready");
+
+  /* Start the backlight dimming test (full -> 10% over ~23 seconds). */
+  (void) lv_timer_create(dimming_test_timer_cb, DIMMING_STEP_INTERVAL_MS,
+                         NULL);
 
   while (1) {
     lv_timer_handler();

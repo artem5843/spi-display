@@ -318,10 +318,13 @@ Deliverables:
 - Add/confirm a clean build target for host-side checks where possible.
 - Document runtime assumptions (SPI device, thermal zone path, root access).
 - Record backlight wiring state (BLK to 3.3 V or to GPIO) as a deployment note.
+- Add backlight software PWM and dimming test logic (100% → 10% over ~23 s).
 
 Acceptance:
 - No functional change; existing temp screen still works.
 - Backlight defaults to on; `display_backlight_set(false)` compiles and links.
+- Dimming test timer starts after 5 s, steps down by 10% every 1 s,
+  reaches 10% and stops.
 
 ### Phase 1 — Refactor into display server core
 
