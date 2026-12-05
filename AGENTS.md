@@ -116,6 +116,7 @@ Before implementing:
 
 After implementing:
 
+- Do not run make distclean (to not rebuild lvgl)
 - Run the code if possible. Read the output. Don't assume it worked.
 - Re-read the original request. Did you actually address everything that was asked?
 - Check for regressions — did you break something that was working before?
