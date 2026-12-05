@@ -22,6 +22,18 @@ SRC_DIR   := src
 INC_DIR   := include
 LVGL_DIR  ?= lvgl
 
+# Cross-compilation helpers (keep defaults for native builds).
+# Example (Arch -> Pi B+ / piCore, static):
+#   make CROSS_CC="zig cc -target arm-linux-musleabihf -mcpu=arm1176jzf_s" \
+#        CROSS_LDFLAGS="-static"
+CROSS_CC      ?=
+CROSS_CFLAGS  ?=
+CROSS_LDFLAGS ?=
+
+ifneq ($(strip $(CROSS_CC)),)
+CC := $(CROSS_CC)
+endif
+
 # Project sources (including the LVGL display port).
 SOURCES := $(wildcard $(SRC_DIR)/*.c)
 
@@ -36,8 +48,8 @@ DEPS    := $(OBJECTS:.o=.d)
 CPPFLAGS += -I. -I$(INC_DIR) -I$(LVGL_DIR) -D_POSIX_C_SOURCE=200809L $(EXTRA_CPPFLAGS)
 CFLAGS   ?= -O2 -g
 CFLAGS   += -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wformat=2 \
-            -Wcast-align $(EXTRA_CFLAGS)
-LDFLAGS  += $(EXTRA_LDFLAGS)
+            -Wcast-align $(CROSS_CFLAGS) $(EXTRA_CFLAGS)
+LDFLAGS  += $(CROSS_LDFLAGS) $(EXTRA_LDFLAGS)
 LDLIBS   ?=
 
 ifeq ($(DEBUG),1)
@@ -97,6 +109,9 @@ help:
 		'  uninstall  Remove the installed binary' \
 		'  format     Format sources with clang-format' \
 		'  clean      Remove build artifacts' \
-		'  help       Show this help'
+		'  help       Show this help' \
+		'' \
+		'Cross-compile (example for Pi B+ / piCore):' \
+		'  make CROSS_CC="zig cc -target arm-linux-musleabihf -mcpu=arm1176jzf_s" CROSS_LDFLAGS="-static"'
 
 -include $(DEPS)
