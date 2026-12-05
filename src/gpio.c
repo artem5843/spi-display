@@ -160,8 +160,17 @@ int gpio_write(unsigned int pin, bool level)
 /**
  * @brief Initialize hardware PWM on a pin.
  *
- * Configures the pin for ALT5 (PWM1 on GPIO 13) and starts the PWM channel
+ * Configures the pin for ALT0 (PWM1 on GPIO 13) and starts the PWM channel
  * with a range of 100, so duty cycle can be set in percent (0-100).
+ *
+ * IMPORTANT: The PWM peripheral must be enabled by the kernel via device tree
+ * overlay before this function can work. Add to /boot/config.txt (or
+ * /boot/firmware/config.txt on newer Pi OS):
+ *
+ *   dtoverlay=pwm-2chan,pin=13,func=4
+ *
+ * Then reboot. Without the overlay, the PWM clock is not enabled and writing
+ * to PWM registers produces no output on the pin.
  *
  * @param pin GPIO number (only 13 is supported).
  * @return 0 on success, -1 on failure with errno set.
@@ -203,12 +212,12 @@ int gpio_pwm_init(unsigned int pin)
   close(descriptor);
   pwm_base = mapping;
 
-  /* Set GPIO 13 function select to ALT5 (PWM1). ALT5 = function code 2. */
+  /* Set GPIO 13 function select to ALT0 (PWM1 on GPIO 13). ALT0 = function code 4. */
   register_index = GPIO_FSEL_REGISTER(pin);
   shift = (pin % 10u) * 3u;
   value = gpio_base[register_index];
   value &= ~(7u << shift);
-  value |= 2u << shift;
+  value |= 4u << shift;
   gpio_base[register_index] = value;
 
   /* Stop PWM1 before configuring. */
@@ -222,6 +231,12 @@ int gpio_pwm_init(unsigned int pin)
 
   /* Start at 100% duty cycle. */
   pwm_base[PWM_DAT2 / 4] = 100u;
+
+  SD_LOGI("PWM1 init on GPIO %u: CTL=0x%X RNG2=%u DAT2=%u",
+          pin,
+          pwm_base[PWM_CTL / 4],
+          pwm_base[PWM_RNG2 / 4],
+          pwm_base[PWM_DAT2 / 4]);
 
   return 0;
 }

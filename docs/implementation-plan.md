@@ -155,22 +155,38 @@ Recommended wiring:
 
 | Panel pin | Pi signal | GPIO | Board pin | Purpose |
 |-----------|-----------|------|-----------|---------|
-| BLK | GPIO 18 (PWM0) | 18 | Pin 12 | Backlight on/off (+ optional PWM dimming later) |
+| BLK | GPIO 13 (PWM1) | 13 | Pin 33 | Backlight on/off + hardware PWM dimming |
 
-`BOARD_PIN_BACKLIGHT` defaults to `18u` in `board.h`. Set it to `0` to disable
+`BOARD_PIN_BACKLIGHT` defaults to `13u` in `board.h`. Set it to `0` to disable
 backlight control (leave BLK on 3.3 V). `BOARD_BACKLIGHT_ACTIVE_HIGH` selects
 the polarity (default: high = on).
 
-Facade functions (in `include/sysdisp/display.h`):
+### Device Tree overlay required (boot config)
+
+Hardware PWM on GPIO 13 must be enabled by the kernel before userspace can
+access the PWM registers. Add to `/boot/config.txt` (older Pi OS) or
+`/boot/firmware/config.txt` (newer Pi OS):
+
+```
+dtoverlay=pwm-2chan,pin=13,func=4
+```
+
+Then reboot. `pin=13` selects GPIO 13; `func=4` sets ALT0, the correct
+alternate function for PWM1 on this pin. Without the overlay, direct PWM
+register access via `/dev/mem` will not produce any output on the pin.
+
+### Facade functions (in `include/sysdisp/display.h`)
 
 - `display_sleep()` / `display_wake()` — SLPIN / SLPOUT + DISPON
 - `display_set_power(bool on)` — DISPOFF / DISPON
-- `display_backlight_set(bool on)` — GPIO on/off
-- `display_backlight_set_brightness(uint8_t percent)` — 0 = off, non-zero =
-  full (PWM dimming is a future upgrade; GPIO 18 is PWM-capable)
+- `display_backlight_set(bool on)` — hardware PWM on/off
+- `display_backlight_set_brightness(uint8_t percent)` — hardware PWM duty
+  cycle (0 = off, 100 = full). Zero CPU load after setup.
 
-The backlight GPIO is configured as an output and turned on by default during
-`display_init()`, and turned off during `display_shutdown()`.
+The backlight hardware PWM is initialized and turned on by default during
+`display_init()`, and turned off during `display_shutdown()`. If the device
+tree overlay is not loaded, `gpio_pwm_init()` will fail and `display_init()`
+returns -1.
 
 Usage in the server: after the keepalive timeout or `RELEASE`, the app manager
 switches to the default screen, blanks it with `display_set_power(false)` (or

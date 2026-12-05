@@ -68,14 +68,14 @@ int gpio_write(unsigned int pin, bool level);
 /** @brief PWM control register offset. */
 #define PWM_CTL 0x00u
 /** @brief PWM range 2 register offset (channel 1). */
-#define PWM_RNG2 0x14u
+#define PWM_RNG2 0x1Cu
 /** @brief PWM data 2 register offset (channel 1). */
-#define PWM_DAT2 0x24u
+#define PWM_DAT2 0x20u
 
 /** @brief PWM_CTL: Channel 1 enable. */
 #define PWM_CH1_ENABLE 0x01u
-/** @brief PWM_CTL: Channel 1 mark:space mode. */
-#define PWM_CH1_MODE_MS 0x02u
+/** @brief PWM_CTL: Channel 1 mark:space mode (bit 5). */
+#define PWM_CH1_MODE_MS 0x20u
 
 /**
  * @brief Initialize hardware PWM on a pin.
