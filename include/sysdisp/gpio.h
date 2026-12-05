@@ -8,6 +8,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /** @brief Size of the GPIO register block mapped from /dev/gpiomem. */
 #define GPIO_REGISTER_BLOCK_SIZE 4096u
@@ -53,5 +54,52 @@ int gpio_set_output(unsigned int pin);
  * @return 0 on success, -1 on failure with errno set.
  */
 int gpio_write(unsigned int pin, bool level);
+
+/*============================================================================
+ * Hardware PWM (BCM2835 PWM1 channel, GPIO 13 / board pin 33)
+ *============================================================================*/
+
+/** @brief PWM peripheral base address on BCM2835 (Raspberry Pi B+). */
+#define PWM_BASE 0x2020C000u
+
+/** @brief Size of the PWM register block. */
+#define PWM_REGISTER_BLOCK_SIZE 4096u
+
+/** @brief PWM control register offset. */
+#define PWM_CTL 0x00u
+/** @brief PWM range 2 register offset (channel 1). */
+#define PWM_RNG2 0x14u
+/** @brief PWM data 2 register offset (channel 1). */
+#define PWM_DAT2 0x24u
+
+/** @brief PWM_CTL: Channel 1 enable. */
+#define PWM_CH1_ENABLE 0x01u
+/** @brief PWM_CTL: Channel 1 mark:space mode. */
+#define PWM_CH1_MODE_MS 0x02u
+
+/**
+ * @brief Initialize hardware PWM on a pin.
+ *
+ * Configures the pin for ALT5 (PWM1 on GPIO 13) and starts the PWM channel
+ * with a range of 100, so duty cycle can be set in percent (0-100).
+ *
+ * @param pin GPIO number (only 13 is supported).
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int gpio_pwm_init(unsigned int pin);
+
+/**
+ * @brief Set the hardware PWM duty cycle.
+ *
+ * @param pin GPIO number.
+ * @param percent Duty cycle in percent, 0 (off) to 100 (full).
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int gpio_pwm_set(unsigned int pin, uint8_t percent);
+
+/**
+ * @brief Release hardware PWM resources.
+ */
+void gpio_pwm_deinit(void);
 
 #endif

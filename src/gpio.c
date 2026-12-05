@@ -45,6 +45,9 @@
  */
 static volatile uint32_t *gpio_base;
 
+/** @brief Base address of the mapped PWM register block. */
+static volatile uint32_t *pwm_base;
+
 /**
  * @brief Map the GPIO peripheral into the process address space.
  *
@@ -88,6 +91,8 @@ int gpio_init(void)
  */
 void gpio_deinit(void)
 {
+  gpio_pwm_deinit();
+
   if (gpio_base != NULL) {
     munmap((void *) gpio_base, GPIO_REGISTER_BLOCK_SIZE);
     gpio_base = NULL;
@@ -150,4 +155,111 @@ int gpio_write(unsigned int pin, bool level)
     gpio_base[GPIO_CLEAR_REGISTER(pin)] = GPIO_PIN_BIT(pin);
   }
   return 0;
+}
+
+/**
+ * @brief Initialize hardware PWM on a pin.
+ *
+ * Configures the pin for ALT5 (PWM1 on GPIO 13) and starts the PWM channel
+ * with a range of 100, so duty cycle can be set in percent (0-100).
+ *
+ * @param pin GPIO number (only 13 is supported).
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int gpio_pwm_init(unsigned int pin)
+{
+  int descriptor;
+  void *mapping;
+  size_t register_index;
+  unsigned int shift;
+  uint32_t value;
+
+  if (pin != 13u) {
+    errno = EINVAL;
+    return -1;
+  }
+  if (gpio_base == NULL) {
+    errno = ENODEV;
+    return -1;
+  }
+
+  /* Map PWM registers via /dev/mem. */
+  descriptor = open("/dev/mem", O_RDWR | O_SYNC);
+  if (descriptor < 0) {
+    SD_LOGE("cannot open /dev/mem: %s", strerror(errno));
+    SD_LOGE("hint: run as root to access hardware PWM");
+    return -1;
+  }
+
+  mapping = mmap(NULL, PWM_REGISTER_BLOCK_SIZE, PROT_READ | PROT_WRITE,
+                 MAP_SHARED, descriptor, PWM_BASE);
+  if (mapping == MAP_FAILED) {
+    int saved_errno = errno;
+    close(descriptor);
+    errno = saved_errno;
+    SD_LOGE("mmap(/dev/mem PWM) failed: %s", strerror(errno));
+    return -1;
+  }
+  close(descriptor);
+  pwm_base = mapping;
+
+  /* Set GPIO 13 function select to ALT5 (PWM1). ALT5 = function code 2. */
+  register_index = GPIO_FSEL_REGISTER(pin);
+  shift = (pin % 10u) * 3u;
+  value = gpio_base[register_index];
+  value &= ~(7u << shift);
+  value |= 2u << shift;
+  gpio_base[register_index] = value;
+
+  /* Stop PWM1 before configuring. */
+  pwm_base[PWM_CTL / 4] &= ~PWM_CH1_ENABLE;
+
+  /* Set range to 100 for percent-based duty cycle. */
+  pwm_base[PWM_RNG2 / 4] = 100u;
+
+  /* Set mode: mark:space, enable channel 1. */
+  pwm_base[PWM_CTL / 4] = PWM_CH1_ENABLE | PWM_CH1_MODE_MS;
+
+  /* Start at 100% duty cycle. */
+  pwm_base[PWM_DAT2 / 4] = 100u;
+
+  return 0;
+}
+
+/**
+ * @brief Set the hardware PWM duty cycle.
+ *
+ * @param pin GPIO number.
+ * @param percent Duty cycle in percent, 0 (off) to 100 (full).
+ * @return 0 on success, -1 on failure with errno set.
+ */
+int gpio_pwm_set(unsigned int pin, uint8_t percent)
+{
+  if (pwm_base == NULL) {
+    errno = ENODEV;
+    return -1;
+  }
+  if (pin != 13u) {
+    errno = EINVAL;
+    return -1;
+  }
+  if (percent > 100u) {
+    errno = EINVAL;
+    return -1;
+  }
+
+  pwm_base[PWM_DAT2 / 4] = (uint32_t) percent;
+  return 0;
+}
+
+/**
+ * @brief Release hardware PWM resources.
+ */
+void gpio_pwm_deinit(void)
+{
+  if (pwm_base != NULL) {
+    pwm_base[PWM_CTL / 4] &= ~PWM_CH1_ENABLE;
+    munmap((void *) pwm_base, PWM_REGISTER_BLOCK_SIZE);
+    pwm_base = NULL;
+  }
 }

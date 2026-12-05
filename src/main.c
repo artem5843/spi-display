@@ -237,6 +237,10 @@ int main(void)
 
   while (1) {
     lv_timer_handler();
-    sleep_ms(5);
+    /* Sleep up to LV_DEF_REFR_PERIOD (33 ms) instead of polling every
+     * 5 ms. LVGL's default refresh period is 33 ms, so waking faster
+     * wastes CPU on the single-core Pi B+. Screen switches via
+     * lv_async_call() are still handled within one sleep interval. */
+    sleep_ms(33);
   }
 }

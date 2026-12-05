@@ -16,11 +16,12 @@ INSTALL ?= install
 PREFIX  ?= /usr/local
 BINDIR  ?= $(PREFIX)/bin
 
-TARGET    := sysdisp
+TARGET_NAME := sysdisp
 BUILD_DIR ?= build/cc
 SRC_DIR   := src
 INC_DIR   := include
 LVGL_DIR  ?= lvgl
+TARGET := $(BUILD_DIR)/$(TARGET_NAME)
 
 # Cross-compilation helpers (keep defaults for native builds).
 # Example (Arch -> Pi B+ / piCore, static):
@@ -85,11 +86,11 @@ $(BUILD_DIR)/%.o: %.c
 
 debug:
 	$(MAKE) BUILD_DIR=$(BUILD_DIR)/debug DEBUG=1 \
-		TARGET=$(BUILD_DIR)/debug/$(TARGET) all
+		TARGET=$(BUILD_DIR)/debug/$(TARGET_NAME) all
 
 check:
 	$(MAKE) BUILD_DIR=$(BUILD_DIR)/check WERROR=1 \
-		TARGET=$(BUILD_DIR)/check/$(TARGET) all
+		TARGET=$(BUILD_DIR)/check/$(TARGET_NAME) all
 
 run: $(TARGET)
 	./$(TARGET)
@@ -99,7 +100,7 @@ zig:
 		CROSS_LDFLAGS="-static $(CROSS_LDFLAGS)" \
 		CROSS_CFLAGS="$(CROSS_CFLAGS)" \
 		BUILD_DIR=build/zig \
-		TARGET=build/zig/$(TARGET) all
+		TARGET=build/zig/$(TARGET_NAME) all
 
 install: $(TARGET)
 	$(INSTALL) -d "$(DESTDIR)$(BINDIR)"
