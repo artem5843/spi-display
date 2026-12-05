@@ -168,7 +168,9 @@ The BCM2835 PWM peripheral is accessed directly from userspace via `/dev/mem`
 
 1. Opens `/dev/mem` and mmaps the PWM register block (`0x2020C000`)
 2. Sets GPIO 13 to ALT0 (PWM1 function) via the GPIO function-select register
-3. Writes PWM_CTL, PWM_RNG2, PWM_DAT2 directly to generate the duty cycle
+3. Enables the PWM clock via the clock manager (`CM_PWMCTL` / `CM_PWMDIV`),
+   waiting for the busy flag to clear between writes
+4. Writes `PWM_CTL`, `PWM_RNG2`, `PWM_DAT2` directly to generate the duty cycle
 
 This requires root privileges (same as `/dev/spidev` and `/dev/gpiomem`) but
 works out of the box on the Pi B+ without any boot config changes.
@@ -182,9 +184,9 @@ works out of the box on the Pi B+ without any boot config changes.
   cycle (0 = off, 100 = full). Zero CPU load after setup.
 
 The backlight hardware PWM is initialized and turned on by default during
-`display_init()`, and turned off during `display_shutdown()`. If the device
-tree overlay is not loaded, `gpio_pwm_init()` will fail and `display_init()`
-returns -1.
+`display_init()`, and turned off during `display_shutdown()`. `gpio_pwm_init()`
+fails if `/dev/mem` cannot be opened or mmapped (e.g. not running as root), in
+which case `display_init()` returns -1.
 
 Usage in the server: after the keepalive timeout or `RELEASE`, the app manager
 switches to the default screen, blanks it with `display_set_power(false)` (or

@@ -71,7 +71,7 @@ int gpio_write(unsigned int pin, bool level);
 #define BOARD_PWM_BASE 0x2020C000u
 #endif
 
-/** @brief PWM peripheral base address (used when BOARD_PWM_BASE is not defined). */
+/** @brief PWM peripheral base address (alias of BOARD_PWM_BASE). */
 #define PWM_BASE BOARD_PWM_BASE
 
 /** @brief PWM register block size. */
@@ -79,28 +79,38 @@ int gpio_write(unsigned int pin, bool level);
 
 /** @brief PWM control register offset. */
 #define PWM_CTL 0x00u
-/** @brief PWM range 1 register offset (channel 2, GPIO 13). */
+/** @brief PWM range 1 register offset (channel 1). */
 #define PWM_RNG1 0x10u
-/** @brief PWM data 1 register offset (channel 2, GPIO 13). */
+/** @brief PWM data 1 register offset (channel 1). */
 #define PWM_DAT1 0x14u
-/** @brief PWM range 2 register offset (channel 2: GPIO 13/19). */
+/** @brief PWM range 2 register offset (channel 2, GPIO 13 / board pin 33). */
 #define PWM_RNG2 0x20u
-/** @brief PWM data 2 register offset (channel 2: GPIO 13/19). */
+/** @brief PWM data 2 register offset (channel 2, GPIO 13 / board pin 33). */
 #define PWM_DAT2 0x24u
 
+/** @brief PWM_CTL bit 8: Channel 2 enable. */
 #define PWM_PWEN2 (1u << 8)
+/** @brief PWM_CTL bit 9: Channel 2 mode (0 = PWM mode, 1 = mark:space mode). */
 #define PWM_MODE2 (1u << 9)
+/** @brief PWM_CTL bit 11: Channel 2 silence bit. */
 #define PWM_SBIT2 (1u << 11)
+/** @brief PWM_CTL bit 12: Channel 2 polarity. */
 #define PWM_POLA2 (1u << 12)
+/** @brief PWM_CTL bit 15: Channel 2 mark:space enable. */
 #define PWM_MSEN2 (1u << 15)
+/** @brief PWM_CTL value to enable channel 2 in mark:space mode. */
 #define PWM_CTL_CH2_ENABLE_MS (PWM_PWEN2 | PWM_MSEN2)
 
-/** @brief PWM clock manager base address. */
+/** @brief PWM clock manager (CM) base address.
+ *
+ * The CM peripheral controls the PWM clock. Pi 1/Zero/Zero W (BCM2835):
+ * 0x20101000. Check /proc/iomem on your Pi for the correct address.
+ */
 #define CM_BASE 0x20101000u
 
-/** @brief CM_PWMCTL register offset. */
+/** @brief CM_PWMCTL register offset. Controls the PWM clock (enable, source, busy flag). */
 #define CM_PWMCTL 0xA0u
-/** @brief CM_PWMDIV register offset. */
+/** @brief CM_PWMDIV register offset. Sets the PWM clock divisor (integer + fractional). */
 #define CM_PWMDIV 0xA4u
 
 /** @brief CM register password for write access (bits 31:24). */
