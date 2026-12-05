@@ -104,13 +104,11 @@ static void update_temp_label(lv_obj_t * label)
   int millic;
 
   if (read_cpu_temp_millic(&millic) == 0) {
-    int whole = millic / 1000;
-    int frac = (millic % 1000) / 100;
+    int negative = (millic < 0);
+    unsigned int value = (unsigned int) (negative ? -millic : millic);
 
-    if (frac < 0) {
-      frac = -frac;
-    }
-    (void) snprintf(text, sizeof(text), "%d.%d", whole, frac);
+    (void) snprintf(text, sizeof(text), "%s%u.%03u",
+                    negative ? "-" : "", value / 1000u, value % 1000u);
   } else {
     (void) snprintf(text, sizeof(text), "N/A");
   }
