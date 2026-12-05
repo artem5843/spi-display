@@ -161,19 +161,17 @@ Recommended wiring:
 backlight control (leave BLK on 3.3 V). `BOARD_BACKLIGHT_ACTIVE_HIGH` selects
 the polarity (default: high = on).
 
-### Device Tree overlay required (boot config)
+### Backlight via hardware PWM (userland, no kernel overlay)
 
-Hardware PWM on GPIO 13 must be enabled by the kernel before userspace can
-access the PWM registers. Add to `/boot/config.txt` (older Pi OS) or
-`/boot/firmware/config.txt` (newer Pi OS):
+The BCM2835 PWM peripheral is accessed directly from userspace via `/dev/mem`
+— no device tree overlay, no kernel modules, no rebuild required. The code:
 
-```
-dtoverlay=pwm-2chan,pin=13,func=4
-```
+1. Opens `/dev/mem` and mmaps the PWM register block (`0x2020C000`)
+2. Sets GPIO 13 to ALT0 (PWM1 function) via the GPIO function-select register
+3. Writes PWM_CTL, PWM_RNG2, PWM_DAT2 directly to generate the duty cycle
 
-Then reboot. `pin=13` selects GPIO 13; `func=4` sets ALT0, the correct
-alternate function for PWM1 on this pin. Without the overlay, direct PWM
-register access via `/dev/mem` will not produce any output on the pin.
+This requires root privileges (same as `/dev/spidev` and `/dev/gpiomem`) but
+works out of the box on the Pi B+ without any boot config changes.
 
 ### Facade functions (in `include/sysdisp/display.h`)
 

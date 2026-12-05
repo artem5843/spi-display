@@ -163,14 +163,10 @@ int gpio_write(unsigned int pin, bool level)
  * Configures the pin for ALT0 (PWM1 on GPIO 13) and starts the PWM channel
  * with a range of 100, so duty cycle can be set in percent (0-100).
  *
- * IMPORTANT: The PWM peripheral must be enabled by the kernel via device tree
- * overlay before this function can work. Add to /boot/config.txt (or
- * /boot/firmware/config.txt on newer Pi OS):
- *
- *   dtoverlay=pwm-2chan,pin=13,func=4
- *
- * Then reboot. Without the overlay, the PWM clock is not enabled and writing
- * to PWM registers produces no output on the pin.
+ * IMPORTANT: This function accesses the PWM peripheral directly via /dev/mem
+ * (userland, no kernel overlay required). It requires root privileges, the
+ * same as /dev/spidev and /dev/gpiomem. On the Pi B+ (BCM2835) this works
+ * out of the box without any boot config changes.
  *
  * @param pin GPIO number (only 13 is supported).
  * @return 0 on success, -1 on failure with errno set.
