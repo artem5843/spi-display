@@ -1,174 +1,167 @@
-# Adding LVGL
+# LVGL integration
 
-This project intentionally stops at a small display facade so a graphics
-library can sit on top without touching the ST7789 driver. The integration is
-straightforward because `display_present()` already accepts partial RGB565
-bitmaps in native byte order.
+This project uses **LVGL v9** for UI rendering and keeps the hardware-specific
+code in the existing display stack.
 
-The examples below target **LVGL v9**. Notes for v8 are at the end.
+The integration point is intentionally small:
 
-## 1. Add LVGL as a submodule
+```text
+main.c (UI / app logic)
+  -> lvgl_port.c (LVGL display + tick + flush)
+    -> display_present() (board display facade)
+      -> st7789_draw_bitmap() (SPI panel driver)
+```
+
+`src/main.c` builds the screen and runs the LVGL loop. `src/lvgl_port.c` is the
+only LVGL-to-hardware bridge.
+
+## What is integrated
+
+- `lvgl/` is added as a git submodule.
+- `lv_conf.h` lives in the project root (enabled with `#if 1`).
+- `include/lvglport/lvglport.h` exposes `lvgl_port_init()`.
+- `src/lvgl_port.c`:
+  - calls `lv_init()`
+  - registers a monotonic tick source (`CLOCK_MONOTONIC` via `lv_tick_set_cb`)
+  - creates an LVGL display sized from `display_width()/display_height()`
+  - sets `LV_COLOR_FORMAT_RGB565_SWAPPED`
+  - registers 2 full-screen draw buffers in `LV_DISPLAY_RENDER_MODE_DIRECT`
+  - flushes areas to `display_present()`
+- `src/main.c`:
+  - calls `display_init()`
+  - calls `lvgl_port_init()`
+  - creates a CPU temperature screen
+  - runs `lv_timer_handler()` + short `nanosleep()` loop
+
+## Build setup (this project)
+
+The project is LVGL-only. Build with:
 
 ```sh
-git init                       # only if this directory is not a repository yet
-git submodule add https://github.com/lvgl/lvgl.git lvgl
-git -C lvgl checkout <release-tag>
-```
-
-Pin a release tag rather than tracking `master`.
-
-## 2. Configure LVGL
-
-Copy the template and enable it:
-
-```sh
-cp lvgl/lv_conf_template.h lv_conf.h
-```
-
-In `lv_conf.h`:
-
-```c
-#if 1
-#define LV_COLOR_DEPTH 16
-#define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565_SWAPPED
-```
-
-This project uses `LV_COLOR_FORMAT_RGB565_SWAPPED` so LVGL stores RGB565 bytes
-in the same big-endian order expected by the ST7789 panel. That avoids an extra
-byte swap in the flush path.
-
-`LV_OS_NONE` and a small static memory pool are also fine for this board.
-
-## 3. Add the port
-
-Create `src/lvgl_port.c` and `include/lvglport/lvglport.h`. The port
-initializes LVGL, creates the display, registers a flush callback and supplies
-monotonic ticks.
-
-```c
-#include "lvglport/lvglport.h"
-
-#include <stdint.h>
-#include <time.h>
-
-#include "lvgl.h"
-
-#include "sysdisp/board.h"
-#include "sysdisp/display.h"
-
-/* Two full-screen buffers for LV_DISPLAY_RENDER_MODE_DIRECT. */
-static uint16_t draw_buffer_1[BOARD_DISPLAY_WIDTH * BOARD_DISPLAY_HEIGHT];
-static uint16_t draw_buffer_2[BOARD_DISPLAY_WIDTH * BOARD_DISPLAY_HEIGHT];
-
-static uint32_t lvgl_tick_ms(void)
-{
-    struct timespec now;
-
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (uint32_t)((uint64_t)now.tv_sec * 1000u +
-                      (uint64_t)now.tv_nsec / 1000000u);
-}
-
-static void lvgl_flush_cb(lv_display_t *display, const lv_area_t *area,
-                          uint8_t *pixels)
-{
-    uint16_t x = (uint16_t)area->x1;
-    uint16_t y = (uint16_t)area->y1;
-    uint16_t width = (uint16_t)(area->x2 - area->x1 + 1);
-    uint16_t height = (uint16_t)(area->y2 - area->y1 + 1);
-
-    (void)display_present(x, y, width, height, (const uint16_t *)pixels);
-    lv_display_flush_ready(display);
-}
-
-int lvgl_port_init(void)
-{
-    lv_display_t *display;
-
-    lv_init();
-    lv_tick_set_cb(lvgl_tick_ms);
-
-    display = lv_display_create((int32_t)display_width(),
-                                (int32_t)display_height());
-    if (display == NULL) {
-        return -1;
-    }
-
-    lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565_SWAPPED);
-    lv_display_set_buffers(display, draw_buffer_1, draw_buffer_2,
-                           sizeof(draw_buffer_1),
-                           LV_DISPLAY_RENDER_MODE_DIRECT);
-    lv_display_set_flush_cb(display, lvgl_flush_cb);
-    return 0;
-}
-```
-
-Then run the LVGL loop from `main` after `display_init()`:
-
-```c
-if (lvgl_port_init() != 0) {
-    /* handle error */
-}
-
-create_test_screen();
-
-while (1) {
-    lv_timer_handler();
-    sleep_ms(5);
-}
-```
-
-`LV_DISPLAY_RENDER_MODE_DIRECT` redraws only changed areas, but those areas may
-be written anywhere in the screen-sized buffer. Two full buffers fit a 240x240
-RGB565 panel (225 KiB total).
-
-## 4. Build
-
-This project is LVGL-only. Build it with:
-
-```sh
+git submodule update --init --recursive   # once
 make
 ```
 
 The Makefile compiles:
+- `src/*.c` (project code, including `src/lvgl_port.c`)
+- `lvgl/src/**/*.c` (LVGL sources)
 
-- project sources from `src/` (including `src/lvgl_port.c`)
-- LVGL sources from `lvgl/src/**/*.c`
-- include paths `-I. -Iinclude -Ilvgl` so `lv_conf.h` is found at the project root
+And uses include paths:
+- `-I. -Iinclude -Ilvgl`
 
-## Byte order
+This allows LVGL to find the project-root `lv_conf.h`.
 
-The ST7789 panel expects RGB565 pixels as bytes in big-endian order
-(high byte first). In this project the swap is handled by LVGL, not by the
-driver:
+For Raspberry Pi B+ cross-compilation from Arch Linux (static ARMv6 binary):
 
-- `lv_conf.h` sets `LV_COLOR_FORMAT_DEFAULT` / display color format to
-  `LV_COLOR_FORMAT_RGB565_SWAPPED`.
-- `display_present()` / `st7789_draw_bitmap()` send the pixel buffer bytes as-is.
-
-This means there is exactly one byte-order decision, and no extra per-pixel
-swap loop in the flush path. If you change the LVGL color format back to native
-`RGB565`, you must also restore byte swapping in the ST7789 driver.
-
-## LVGL v8
-
-The same architecture works, but the API differs:
-
-- `lv_disp_draw_buf_t` and `lv_disp_drv_t` replaced `lv_display_t`
-- `lv_disp_draw_buf_init()` declares the buffer
-- `lv_disp_drv_register()` registers the display
-- the flush callback ends with `lv_disp_flush_ready(drv)`
-- LV_COLOR_16_SWAP must stay `0` because the driver handles byte order
-
-## Where to put application screens
-
-Keep screen construction outside the port file. A common layout is:
-
-```text
-src/
-├── lvgl_port.c      LVGL lifecycle and flush bridge
-├── ui.c             screens and widgets
-└── main.c           starts display_init(), lvgl_port_init() and the loop
+```sh
+make zig
 ```
 
-That keeps the hardware port reusable and the UI code testable in isolation.
+## LVGL configuration choices
+
+Relevant settings (see `lv_conf.h`):
+
+- `LV_COLOR_DEPTH 16`
+- `LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565_SWAPPED`
+- `LV_USE_STDLIB_MALLOC LV_STDLIB_BUILTIN` (with `LV_MEM_SIZE (128 * 1024U)`)
+- `LV_USE_OS LV_OS_NONE`
+- `LV_DEF_REFR_PERIOD 33` ms
+- Montserrat fonts enabled as needed by UI (`montserrat_14` default, `montserrat_48` enabled for temperature value)
+
+No OS integration is used; the app runs a simple polling loop.
+
+## Render mode and buffers
+
+The port uses:
+
+- `LV_DISPLAY_RENDER_MODE_DIRECT`
+- 2 full-screen buffers (`uint16_t[BOARD_DISPLAY_WIDTH * BOARD_DISPLAY_HEIGHT]`)
+
+For a 240x240 RGB565 panel:
+- 1 buffer = 240 * 240 * 2 = 115,200 bytes
+- 2 buffers = 230,400 bytes (static BSS)
+
+Why this mode:
+- LVGL redraws changed areas (not always the whole screen).
+- In direct mode the draw buffer is full-screen sized, but LVGL can still flush
+  partial areas.
+- Two buffers let LVGL prepare one buffer while the other was last flushed.
+
+### Important direct-mode flush detail
+
+In direct mode, `flush_cb(..., area, pixels)` receives:
+- `area`: the region to flush
+- `pixels`: pointer to the start of the **full-screen draw buffer**
+
+So the flush code must offset into that buffer using the screen stride:
+
+- start pixel = `y * stride + x`
+- for non-full-width areas, send row-by-row (because rows are not contiguous in
+  the full-screen buffer)
+
+This is implemented in `src/lvgl_port.c`. If you mistakenly send `pixels` as if
+it points to `area`'s top-left pixel, updated areas will show the wrong content
+(e.g. top-left screen content appearing where the temperature value should be).
+
+## Byte order (RGB565_SWAPPED)
+
+The ST7789 panel expects RGB565 bytes in **big-endian** wire order.
+
+This project avoids a per-pixel swap in the driver by making LVGL produce the
+panel byte order:
+
+- `lv_conf.h`: default/display format uses `LV_COLOR_FORMAT_RGB565_SWAPPED`
+- `lvgl_port.c`: `lv_display_set_color_format(..., LV_COLOR_FORMAT_RGB565_SWAPPED)`
+- `st7789_draw_bitmap()` / `display_present()`: stream bitmap bytes as-is
+
+Result: one byte-order decision, no extra swap loop in the flush path.
+
+If you change back to native `LV_COLOR_FORMAT_RGB565`, you must also restore a
+byte-swap step in the ST7789 bitmap write path.
+
+## Tick and main loop
+
+LVGL needs millisecond ticks for timers/animations.
+
+- `lvgl_port.c` provides `lv_tick_set_cb(lvgl_tick_ms)` using `clock_gettime(CLOCK_MONOTONIC)`.
+- `main.c` runs:
+
+```c
+while (1) {
+  lv_timer_handler();
+  sleep_ms(5);
+}
+```
+
+`main.c` also uses an LVGL timer (`lv_timer_create`) to refresh the CPU
+temperature label periodically.
+
+## Application screen (current UI)
+
+`src/main.c` currently shows a simple CPU temperature screen:
+- dark background
+- "CPU temperature" title
+- large value label (Montserrat 48)
+- reads `/sys/class/thermal/thermal_zone0/temp` (millidegrees C)
+- formats text as integer tenths (no floating-point formatting)
+- shows `N/A` if the temperature file cannot be read
+
+The value label is updated by a specific static pointer (`g_temp_value_label`)
+from the LVGL timer callback.
+
+## Files to look at
+
+- `src/lvgl_port.c` — LVGL port (flush, buffers, tick, display setup)
+- `include/lvglport/lvglport.h` — port API
+- `src/main.c` — app/UI and LVGL main loop
+- `src/display.c` / `include/sysdisp/display.h` — board display facade
+- `src/st7789.c` / `include/sysdisp/st7789.h` — ST7789 SPI driver
+- `lv_conf.h` — LVGL configuration
+- `Makefile` — builds project + LVGL (and `make zig` cross-build)
+
+## Notes / pitfalls
+
+- `LV_COLOR_FORMAT_RGB565_SWAPPED` must match the driver’s “send bytes as-is” behavior.
+- In direct mode, always offset/stride when flushing partial areas.
+- LVGL font symbols must be enabled in `lv_conf.h` before use (e.g. `LV_FONT_MONTSERRAT_48`).
+- Keep UI code in `main.c` (or a separate UI module), not in `lvgl_port.c`.
