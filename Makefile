@@ -1,0 +1,103 @@
+# sysdisp - ST7789 SPI display driver for Raspberry Pi
+#
+# Common targets:
+#   make            build the release binary
+#   make debug      build with -O0, -g3 and SD_DEBUG logging
+#   make check      rebuild with -Werror
+#   make run        build and run the binary
+#   make install    install to $(DESTDIR)$(PREFIX)/bin
+#   make uninstall  remove the installed binary
+#   make format     format sources with clang-format
+#   make clean      remove all build artifacts
+#   make help       show available targets
+
+CC      ?= cc
+INSTALL ?= install
+PREFIX  ?= /usr/local
+BINDIR  ?= $(PREFIX)/bin
+
+TARGET    := sysdisp
+BUILD_DIR ?= build
+SRC_DIR   := src
+INC_DIR   := include
+
+SOURCES := $(wildcard $(SRC_DIR)/*.c)
+
+# Optional LVGL build: make LVGL=1
+ifeq ($(LVGL),1)
+LVGL_DIR     ?= lvgl
+LVGL_SOURCES := $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null)
+SOURCES      += $(LVGL_SOURCES) $(SRC_DIR)/lvgl_port.c
+CPPFLAGS     += -I$(LVGL_DIR) -I$(LVGL_DIR)/src
+endif
+
+OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(SOURCES))
+DEPS    := $(OBJECTS:.o=.d)
+
+CPPFLAGS += -I$(INC_DIR) -D_POSIX_C_SOURCE=200809L $(EXTRA_CPPFLAGS)
+CFLAGS   ?= -O2 -g
+CFLAGS   += -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wformat=2 \
+            -Wcast-align $(EXTRA_CFLAGS)
+LDFLAGS  += $(EXTRA_LDFLAGS)
+LDLIBS   ?=
+
+ifeq ($(DEBUG),1)
+CFLAGS := $(filter-out -O2 -O3 -Os,$(CFLAGS)) -O0 -g3 -DSD_DEBUG
+endif
+
+ifeq ($(WERROR),1)
+CFLAGS += -Werror
+endif
+
+.DEFAULT_GOAL := all
+.PHONY: all debug check run install uninstall format clean help
+
+all: $(TARGET)
+
+$(TARGET): $(OBJECTS)
+	$(CC) $(LDFLAGS) $(OBJECTS) $(LDLIBS) -o $@
+
+$(BUILD_DIR)/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+
+debug:
+	$(MAKE) BUILD_DIR=$(BUILD_DIR)/debug DEBUG=1 \
+		TARGET=$(BUILD_DIR)/debug/$(TARGET) all
+
+check:
+	$(MAKE) BUILD_DIR=$(BUILD_DIR)/check WERROR=1 \
+		TARGET=$(BUILD_DIR)/check/$(TARGET) all
+
+run: $(TARGET)
+	./$(TARGET)
+
+install: $(TARGET)
+	$(INSTALL) -d "$(DESTDIR)$(BINDIR)"
+	$(INSTALL) -m 0755 $(TARGET) "$(DESTDIR)$(BINDIR)/$(TARGET)"
+
+uninstall:
+	rm -f "$(DESTDIR)$(BINDIR)/$(TARGET)"
+
+FORMAT_SOURCES := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(INC_DIR)/sysdisp/*.h)
+
+format:
+	clang-format -i $(FORMAT_SOURCES)
+
+clean:
+	rm -rf $(BUILD_DIR) $(TARGET)
+
+help:
+	@printf '%s\n' \
+		'sysdisp build targets:' \
+		'  all        Build $(TARGET) (default)' \
+		'  debug      Build with -O0 -g3 and SD_DEBUG' \
+		'  check      Rebuild with -Werror' \
+		'  run        Build and run $(TARGET)' \
+		'  install    Install to $(DESTDIR)$(PREFIX)/bin' \
+		'  uninstall  Remove the installed binary' \
+		'  format     Format sources with clang-format' \
+		'  clean      Remove build artifacts' \
+		'  help       Show this help'
+
+-include $(DEPS)

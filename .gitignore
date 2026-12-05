@@ -1,0 +1,26 @@
+# Build artifacts
+/build/
+/sysdisp
+*.o
+*.d
+*.a
+*.so
+*.so.*
+*.elf
+*.bin
+
+# Generated compile database
+compile_commands.json
+
+# Editor / IDE
+.idea/
+.vscode/
+.cache/
+.clangd/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Local overrides
+*.local
