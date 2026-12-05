@@ -1,26 +1,27 @@
 # sysdisp
 
-A small, layered C project for driving an **ST7789 SPI display** from a
-Raspberry Pi. It grew out of a single-file hardware test and is now organized
-around clear module boundaries, documented interfaces and a build that can
-grow with the project.
+A small C project for driving an **ST7789 SPI display** from a **Raspberry Pi B+**,
+with an **LVGL v9** UI on top.
 
-The next planned step is adding **LVGL** on top of the existing display
-facade. See [docs/lvgl.md](docs/lvgl.md).
+The current application initializes the display, starts the LVGL port, and shows
+the Raspberry Pi CPU temperature on the screen (read from
+`/sys/class/thermal/thermal_zone0/temp`).
 
 ## Features
 
-- ST7789 initialization over SPI with a configurable reset/data-command pinout
-- RGB565 solid fills and windowed bitmap drawing
-- Chunked pixel streaming, suitable for partial LVGL draw buffers
+- ST7789 initialization over SPI with configurable reset/data-command pins
 - Board wiring isolated in `include/sysdisp/board.h`
-- Clean module boundaries: GPIO, SPI, panel driver, board facade, application
+- Display facade (`display_present`) used as the LVGL flush target
+- LVGL v9 integration (`src/lvgl_port.c`)
+- `LV_COLOR_FORMAT_RGB565_SWAPPED` (RGB565 bytes already in panel order)
+- `LV_DISPLAY_RENDER_MODE_DIRECT` with 2 full-screen draw buffers
+- CPU temperature screen (LVGL label, periodic refresh)
+- Cross-compilation from Arch Linux to Pi B+ / piCore with `zig cc`
 - Warning-clean C11 build with dependency tracking
-- No external dependencies
 
 ## Hardware
 
-The defaults target a Raspberry Pi with an ST7789 240x240 panel connected to
+The defaults target a Raspberry Pi B+ with an ST7789 240x240 panel connected to
 SPI0.
 
 | Panel pin | Raspberry Pi signal | Default pin |
@@ -72,51 +73,82 @@ Log out and back in after changing group membership.
 
 ## Build
 
+This project builds LVGL from the `lvgl/` submodule and uses `lv_conf.h` from
+the project root.
+
+Get LVGL sources first (once):
+
 ```sh
-sudo apt install build-essential
+git submodule update --init --recursive
+```
+
+### Native build (on the Pi)
+
+```sh
 make
 ```
+
+The executable is written to `./sysdisp`. Object files and dependencies go to
+`build/`.
+
+Notes for Raspberry Pi B+:
+- A clean build compiles LVGL too, so it can take a long time on a Pi B+.
+- Prefer plain `make` (single job), not `make -j4`.
 
 Other useful targets:
 
 ```sh
 make debug    # -O0 -g3 with SD_DEBUG logging
 make check    # rebuild with -Werror
-make run      # build and run, requires hardware access
-make install  # sudo make install to /usr/local/bin
-make format   # clang-format the project sources
+make run      # build and run (on the target Pi)
+make clean    # remove build artifacts
 make help     # list targets
 ```
 
-The release executable is written to `./sysdisp`; object files and
-dependencies go to `build/`. The `debug` and `check` targets keep their own
-binaries in `build/debug/sysdisp` and `build/check/sysdisp`, so they never
-overwrite the release binary.
+### Cross-compile (Arch Linux -> Pi B+ / piCore)
 
-### Cross-compilation
-
-Any compiler that targets the Pi can be selected on the command line:
+The recommended path is `zig cc` (produces a static ARMv6 hard-float binary):
 
 ```sh
-make CC=aarch64-linux-gnu-gcc
+make zig
 ```
 
-Use a sysroot or toolchain that matches the Pi's architecture and kernel
-headers.
+Output:
+
+```text
+build/zig/sysdisp
+```
+
+Equivalent manual command:
+
+```sh
+make CROSS_CC="zig cc -target arm-linux-musleabihf -mcpu=arm1176jzf_s" CROSS_LDFLAGS="-static"
+```
+
+Notes:
+- Target CPU is ARMv6 (`arm1176jzf_s`), which matches Raspberry Pi B+.
+- The binary is linked statically, so it is convenient for piCore.
+- Verify on the build machine with `file build/zig/sysdisp`.
 
 ## Run
+
+On the Pi:
 
 ```sh
 sudo ./sysdisp
 ```
 
-The program initializes the panel, clears the screen and draws three vertical
-color bars (red, green, blue). The panel keeps the image after the program
-exits.
+Or if you cross-compiled:
+
+```sh
+sudo ./build/zig/sysdisp
+```
+
+The app shows a CPU temperature screen and updates the value every 5 seconds.
 
 ## Configuration
 
-All board defaults live in [`include/sysdisp/board.h`](include/sysdisp/board.h).
+Board defaults live in [`include/sysdisp/board.h`](include/sysdisp/board.h).
 Override them at build time without editing files:
 
 ```sh
@@ -138,25 +170,33 @@ make EXTRA_CPPFLAGS="-DBOARD_SPI_SPEED_HZ=20000000u"
 | `BOARD_DISPLAY_ROTATION` | `0u`               | Rotation, 0 to 3                     |
 | `BOARD_DISPLAY_INVERT`   | `true`             | Send INVON during initialization     |
 
+LVGL configuration is in [`lv_conf.h`](lv_conf.h) (project root).
+
 ## Project layout
 
 ```text
 .
-├── include/sysdisp/
-│   ├── board.h         board wiring and panel defaults
-│   ├── display.h       application-facing display facade
-│   ├── gpio.h          GPIO register access
-│   ├── log.h           logging helpers
-│   ├── spi.h           spidev wrapper
-│   └── st7789.h        panel driver interface
+├── include/
+│   ├── lvglport/
+│   │   └── lvglport.h      LVGL display port interface
+│   └── sysdisp/
+│       ├── board.h         board wiring and panel defaults
+│       ├── display.h       application-facing display facade
+│       ├── gpio.h          GPIO register access
+│       ├── log.h           logging helpers
+│       ├── spi.h           spidev wrapper
+│       └── st7789.h        panel driver interface
 ├── src/
-│   ├── display.c       board facade
-│   ├── gpio.c          BCM283x/BCM271x GPIO implementation
-│   ├── main.c          smoke test
-│   ├── spi.c           spidev implementation
-│   └── st7789.c        ST7789 protocol implementation
+│   ├── display.c           board facade
+│   ├── gpio.c              BCM283x/BCM271x GPIO implementation
+│   ├── lvgl_port.c         LVGL flush/tick/display registration
+│   ├── main.c              LVGL app (CPU temperature screen)
+│   ├── spi.c               spidev implementation
+│   └── st7789.c            ST7789 protocol implementation
 ├── docs/
-│   └── lvgl.md         LVGL integration guide
+│   └── lvgl.md             LVGL integration notes
+├── lvgl/                   LVGL submodule
+├── lv_conf.h               LVGL configuration
 ├── Makefile
 ├── LICENSE
 └── README.md
@@ -167,27 +207,22 @@ make EXTRA_CPPFLAGS="-DBOARD_SPI_SPEED_HZ=20000000u"
 Dependencies point in one direction:
 
 ```text
-main -> display -> st7789 -> spi
-                        \-> gpio
-
+main -> lvgl_port -> display -> st7789 -> spi
+                                     \-> gpio
+main -> LVGL
 display -> board.h (compile-time wiring)
 ```
 
-- `gpio.c` maps `/dev/gpiomem` and manipulates the function-select, set and
-  clear registers directly.
+- `gpio.c` maps `/dev/gpiomem` and manipulates GPIO registers.
 - `spi.c` owns the spidev descriptor and performs synchronous transfers.
-- `st7789.c` implements the controller protocol: reset, init sequence,
-  address windows, fills and bitmap writes.
+- `st7789.c` implements the ST7789 protocol (reset, init, window, pixel writes).
 - `display.c` binds the generic driver to the wiring described in `board.h`.
-- `main.c` contains application logic only; it never touches hardware
-  registers or spidev directly.
-
-Functions return `0` on success and `-1` on failure. System-call failures set
-`errno`, and hardware failures are logged at the point where they happen.
+- `lvgl_port.c` registers the LVGL display and flushes rendered areas to `display_present()`.
+- `main.c` contains UI/application logic (CPU temperature screen).
 
 ## LVGL
 
-The display facade exposes the one primitive the LVGL port needs:
+The display facade exposes the primitive used by the LVGL port:
 
 ```c
 int display_present(uint16_t x, uint16_t y,
@@ -195,16 +230,14 @@ int display_present(uint16_t x, uint16_t y,
                     const uint16_t *rgb565);
 ```
 
-The LVGL port (`src/lvgl_port.c`) flushes LVGL render areas directly through
-`display_present()`. The project is configured for `LV_COLOR_FORMAT_RGB565_SWAPPED`,
-so LVGL provides RGB565 pixels already in the panel's big-endian byte order and
-the ST7789 driver streams them without an extra per-pixel swap.
+Current LVGL setup:
+- LVGL v9
+- `LV_COLOR_FORMAT_RGB565_SWAPPED` (matches ST7789 byte order)
+- `LV_DISPLAY_RENDER_MODE_DIRECT`
+- 2 full-screen RGB565 draw buffers
 
-Build (requires the `lvgl` submodule and `lv_conf.h`):
-
-```sh
-make
-```
+Because LVGL provides RGB565 bytes already in panel order (`RGB565_SWAPPED`),
+the ST7789 bitmap path streams bytes without an extra per-pixel swap.
 
 More details are in [docs/lvgl.md](docs/lvgl.md).
 
@@ -230,14 +263,19 @@ reboot and check `ls /dev/spidev*`.
 
 **Colors are wrong**
 
-Some panels or clones expect color mode `0x05` instead of `0x55`. Change
-`ST7789_COLMOD_RGB565` in `src/st7789.c`. If the image is inverted, set
-`BOARD_DISPLAY_INVERT` to `false`.
+If colors are wrong on a specific panel/clone, check panel color format/inversion
+settings. This project is configured for LVGL `RGB565_SWAPPED` and panel
+initialization uses RGB565 (`0x55`) plus optional inversion (`BOARD_DISPLAY_INVERT`).
 
 **The image is shifted or clipped**
 
 Set `BOARD_DISPLAY_X_OFFSET` and `BOARD_DISPLAY_Y_OFFSET` for your module.
 Many 240x240 panels built on a 240x320 controller need a vertical offset.
+
+**Temperature shows `N/A`**
+
+The app reads `/sys/class/thermal/thermal_zone0/temp`. If that path is not
+available on your system/kernel, adjust `CPU_TEMP_PATH` in `src/main.c`.
 
 ## License
 
