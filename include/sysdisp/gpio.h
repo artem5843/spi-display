@@ -88,8 +88,12 @@ int gpio_write(unsigned int pin, bool level);
 /** @brief PWM data 2 register offset (channel 2: GPIO 13/19). */
 #define PWM_DAT2 0x24u
 
-/** @brief PWM_CTL: Channel 2 enable + mark:space mode (0x81). */
-#define PWM_CTL_CH2_ENABLE_MS 0x0300
+#define PWM_PWEN2 (1u << 8)
+#define PWM_MODE2 (1u << 9)
+#define PWM_SBIT2 (1u << 11)
+#define PWM_POLA2 (1u << 12)
+#define PWM_MSEN2 (1u << 15)
+#define PWM_CTL_CH2_ENABLE_MS (PWM_PWEN2 | PWM_MSEN2)
 
 /** @brief PWM clock manager base address. */
 #define CM_BASE 0x20101000u
