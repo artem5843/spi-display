@@ -188,7 +188,8 @@ static void create_temp_screen(void)
   lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
 
   title = lv_label_create(screen);
-  lv_label_set_text(title, "CPU temperature");
+  lv_label_set_text(title, "CPU");
+  lv_obj_set_style_text_font(title, &lv_font_montserrat_48, LV_PART_MAIN);
   lv_obj_set_style_text_color(title, lv_color_hex(0xD0D8E0), LV_PART_MAIN);
   lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 30);
 
