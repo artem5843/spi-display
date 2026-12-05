@@ -1,34 +1,78 @@
 /**
  * @file app_sysmon.c
- * @brief System monitor app: CPU temperature screen with fixed backlight brightness.
+ * @brief System monitor app: CPU temp, load, memory, disk usage.
  *
- * Previously lived in main.c as the temperature screen. Renamed to app_sysmon
- * because it will later show more than just CPU temperature (for example,
- * additional system stats).
+ * Shows system stats on separate lines with per-line foreground colors
+ * on a dark background. Renamed from app_temp because it shows more than
+ * just CPU temperature.
+ *
+ * Layout for 240x240 display: Montserrat 24 fits 5 lines comfortably
+ * (~140 px including spacing). Each stat on its own line with a different
+ * foreground color; background is the same dark color for all lines.
+ *
+ * Values shown as examples:
+ *   CPU T 23.345   temperature, 3 digits after point (millicelsius)
+ *   CPU % 23       CPU load, whole percent
+ *   MEM % 20       memory, whole percent
+ *   DISK GB 0.5 / 3.2   disk used / total in GB, one digit after point
  */
 
 #include "sysdisp/app/app.h"
 #include "sysdisp/display.h"
 #include "sysdisp/log.h"
 
+#include <lvgl.h>
+
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
+#include <sys/statvfs.h>
 
 /** @brief Path to the Linux thermal zone temperature on Raspberry Pi. */
 #define CPU_TEMP_PATH "/sys/class/thermal/thermal_zone0/temp"
 
-/** @brief Temperature refresh period in milliseconds. */
-#define TEMP_UPDATE_PERIOD_MS 5000u
+/** @brief Disk mount point to check for usage. */
+#define DISK_PATH "/mnt/mmcblk0p2"
+
+/** @brief Stats refresh period in milliseconds. */
+#define STATS_UPDATE_PERIOD_MS 5000u
 
 /** @brief Default backlight brightness in percent (0 = off, 100 = full). */
 #define DEFAULT_BACKLIGHT_BRIGHTNESS 30u
 
-/** @brief Label showing the current CPU temperature value. */
-static lv_obj_t *g_temp_value_label;
+/** @brief Vertical step between stat lines, in pixels. */
+#define LINE_STEP_PX 40
 
-/** @brief Temperature refresh timer. */
-static lv_timer_t *g_temp_timer;
+/** @brief First stat line Y offset, in pixels. */
+#define FIRST_LINE_Y 50u
+
+/** @brief Foreground color: title (light gray). */
+#define COLOR_TITLE 0xD0D8E0u
+/** @brief Foreground color: CPU temperature (yellow). */
+#define COLOR_TEMP 0xFFEB3Bu
+/** @brief Foreground color: CPU load (cyan). */
+#define COLOR_CPU 0x00BCD4u
+/** @brief Foreground color: Memory (green). */
+#define COLOR_MEM 0x4CAF50u
+/** @brief Foreground color: Disk (orange). */
+#define COLOR_DISK 0xFF9800u
+
+/** @brief Background color (same dark for all lines). */
+#define COLOR_BG 0x102030u
+
+/** @brief Label objects for each stat line. */
+static lv_obj_t *g_title_label;
+static lv_obj_t *g_temp_label;
+static lv_obj_t *g_cpu_label;
+static lv_obj_t *g_mem_label;
+static lv_obj_t *g_disk_label;
+
+/** @brief Stats refresh timer. */
+static lv_timer_t *g_stats_timer;
+
+/** @brief Previous /proc/stat totals for CPU load calculation. */
+static unsigned long g_cpu_prev_total = 0u;
+static unsigned long g_cpu_prev_idle = 0u;
+static int g_cpu_initialized = 0;
 
 /**
  * @brief Read the CPU temperature in millidegrees Celsius.
@@ -65,78 +109,239 @@ static int read_cpu_temp_millic(int *out_millic)
 }
 
 /**
- * @brief Update a label with the current CPU temperature.
+ * @brief Read the CPU load percent from /proc/stat.
  *
- * Formats the temperature as whole degrees and one decimal digit without
- * using floating-point formatting, which keeps the update lightweight on Pi
- * B+.
+ * Compares two consecutive samples to compute the load since the previous
+ * read. The first call returns -1 (no previous sample yet).
  *
- * @param label LVGL label object to update.
+ * @return CPU load percent (0-100), or -1 on failure / first call.
  */
-static void update_temp_label(lv_obj_t * label)
+static int read_cpu_load_percent(void)
 {
-  char text[32];
-  int millic;
+  FILE *file;
+  char buf[256];
+  unsigned long values[10];
+  int n;
+  unsigned long total;
+  unsigned long idle;
+  int percent;
 
-  if (read_cpu_temp_millic(&millic) == 0) {
-    int negative = (millic < 0);
-    unsigned int value = (unsigned int) (negative ? -millic : millic);
+  file = fopen("/proc/stat", "r");
+  if (file == NULL) {
+    return -1;
+  }
+  if (fgets(buf, sizeof(buf), file) == NULL) {
+    fclose(file);
+    return -1;
+  }
+  fclose(file);
 
-    (void) snprintf(text, sizeof(text), "%s%u.%03u",
-                    negative ? "-" : "", value / 1000u, value % 1000u);
-  } else {
-    (void) snprintf(text, sizeof(text), "N/A");
+  n = sscanf(buf, "cpu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu",
+             &values[0], &values[1], &values[2], &values[3], &values[4],
+             &values[5], &values[6], &values[7], &values[8], &values[9]);
+  if (n < 5) {
+    return -1;
   }
 
-  lv_label_set_text(label, text);
+  total = 0u;
+  for (int i = 0; i < n; i++) {
+    total += values[i];
+  }
+  /* idle + iowait = idle time */
+  idle = values[3] + values[4];
+
+  percent = -1;
+  if (g_cpu_initialized) {
+    unsigned long total_delta = total - g_cpu_prev_total;
+    unsigned long idle_delta = idle - g_cpu_prev_idle;
+    if (total_delta > 0) {
+      percent = (int)(100u * (total_delta - idle_delta) / total_delta);
+    }
+  }
+
+  g_cpu_prev_total = total;
+  g_cpu_prev_idle = idle;
+  g_cpu_initialized = 1;
+  return percent;
 }
 
 /**
- * @brief LVGL timer callback that refreshes the temperature label.
+ * @brief Read the memory usage percent from /proc/meminfo.
+ *
+ * Uses MemTotal and MemAvailable: used = MemTotal - MemAvailable.
+ *
+ * @return Memory usage percent (0-100), or -1 on failure.
+ */
+static int read_mem_percent(void)
+{
+  FILE *file;
+  char buf[256];
+  unsigned long mem_total = 0u;
+  unsigned long mem_available = 0u;
+
+  file = fopen("/proc/meminfo", "r");
+  if (file == NULL) {
+    return -1;
+  }
+  while (fgets(buf, sizeof(buf), file) != NULL) {
+    if (sscanf(buf, "MemTotal: %lu kB", &mem_total) == 1) {
+      continue;
+    }
+    if (sscanf(buf, "MemAvailable: %lu kB", &mem_available) == 1) {
+      continue;
+    }
+  }
+  fclose(file);
+
+  if (mem_total == 0u) {
+    return -1;
+  }
+  return (int)(100u * (mem_total - mem_available) / mem_total);
+}
+
+/**
+ * @brief Read disk usage for DISK_PATH in GB (tenths of GB).
+ *
+ * Uses statvfs to compute used and total space. Results are returned in
+ * tenths of a gigabyte so the caller can format one digit after the point.
+ *
+ * @param used_tenths  Output: used space in tenths of GB.
+ * @param total_tenths Output: total space in tenths of GB.
+ * @return 0 on success, -1 on failure.
+ */
+static int read_disk_gb(uint64_t *used_tenths, uint64_t *total_tenths)
+{
+  struct statvfs vfs;
+  uint64_t total;
+  uint64_t free;
+  uint64_t used;
+  uint64_t gb_divisor;
+
+  if (statvfs(DISK_PATH, &vfs) != 0) {
+    return -1;
+  }
+
+  total = (uint64_t) vfs.f_blocks * (uint64_t) vfs.f_frsize;
+  free = (uint64_t) vfs.f_bfree * (uint64_t) vfs.f_frsize;
+  used = total - free;
+
+  gb_divisor = 1024u * 1024u * 1024u;
+  *used_tenths = (used * 10u) / gb_divisor;
+  *total_tenths = (total * 10u) / gb_divisor;
+  return 0;
+}
+
+/**
+ * @brief Create one stat label on the screen.
+ *
+ * @param parent   Parent screen object.
+ * @param out      Receives the created label object.
+ * @param text     Initial label text.
+ * @param color    Foreground color (RGB565 hex).
+ * @param y        Vertical offset from the top, in pixels.
+ */
+static void create_label(lv_obj_t *parent, lv_obj_t **out, const char *text,
+                         uint32_t color, uint16_t y)
+{
+  lv_obj_t *label = lv_label_create(parent);
+  lv_label_set_text(label, text);
+  lv_obj_set_style_text_font(label, &lv_font_montserrat_24, LV_PART_MAIN);
+  lv_obj_set_style_text_color(label, lv_color_hex(color), LV_PART_MAIN);
+  lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
+  lv_obj_align(label, LV_ALIGN_TOP_LEFT, 10, y);
+  *out = label;
+}
+
+/**
+ * @brief Update all stat labels with current values.
+ *
+ * Reads CPU temperature, CPU load, memory usage, and disk usage, then
+ * formats each line and sets the corresponding label text.
  *
  * @param timer LVGL timer (unused).
  */
-static void temp_timer_cb(lv_timer_t * timer)
+static void update_stats(lv_timer_t *timer)
 {
+  char text[64];
+
   (void) timer;
-  if (g_temp_value_label != NULL) {
-    update_temp_label(g_temp_value_label);
+
+  /* --- CPU temperature: "CPU T 23" --- */
+  {
+    int millic;
+    if (read_cpu_temp_millic(&millic) == 0) {
+      int negative = (millic < 0);
+      unsigned int value = (unsigned int) (negative ? -millic : millic);
+      snprintf(text, sizeof(text), "CPU %s%u T",
+               negative ? "-" : "", value / 1000u);
+    } else {
+      snprintf(text, sizeof(text), "CPU N/A");
+    }
+    lv_label_set_text(g_temp_label, text);
+  }
+
+  /* --- CPU load: "CPU % 23" (whole percent) --- */
+  {
+    int cpu_pct = read_cpu_load_percent();
+    if (cpu_pct >= 0) {
+      snprintf(text, sizeof(text), "CPU %d %%", cpu_pct);
+    } else {
+      snprintf(text, sizeof(text), "CPU N/A");
+    }
+    lv_label_set_text(g_cpu_label, text);
+  }
+
+  /* --- Memory: "MEM % 20" (whole percent) --- */
+  {
+    int mem_pct = read_mem_percent();
+    if (mem_pct >= 0) {
+      snprintf(text, sizeof(text), "MEM %d %%", mem_pct);
+    } else {
+      snprintf(text, sizeof(text), "MEM N/A");
+    }
+    lv_label_set_text(g_mem_label, text);
+  }
+
+  /* --- Disk: "DISK GB 0.5 / 3.2" (one digit after point) --- */
+  {
+    uint64_t used_tenths = 0u;
+    uint64_t total_tenths = 0u;
+    if (read_disk_gb(&used_tenths, &total_tenths) == 0) {
+      snprintf(text, sizeof(text),
+               "DISK %lu.%lu / %lu.%lu GB",
+               (unsigned long) (used_tenths / 10u),
+               (unsigned long) (used_tenths % 10u),
+               (unsigned long) (total_tenths / 10u),
+               (unsigned long) (total_tenths % 10u));
+    } else {
+      snprintf(text, sizeof(text), "DISK GB N/A");
+    }
+    lv_label_set_text(g_disk_label, text);
   }
 }
 
 /**
  * @brief Create the system monitor screen.
  *
- * Builds a dark screen with a "CPU" title and a large temperature value
- * label. Sets the backlight to the default brightness and starts the
- * temperature refresh timer.
+ * Builds a dark screen with a title and four stat lines, each on its own
+ * line with a different foreground color. Sets the backlight to the default
+ * brightness and starts the stats refresh timer.
  *
  * @param parent Active screen to add objects to.
  */
 static void create_sysmon_screen(lv_obj_t *parent)
 {
-  lv_obj_t *title;
-  lv_obj_t *value;
-
-  lv_obj_set_style_bg_color(parent, lv_color_hex(0x102030), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(parent, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, LV_PART_MAIN);
 
-  title = lv_label_create(parent);
-  lv_label_set_text(title, "CPU");
-  lv_obj_set_style_text_font(title, &lv_font_montserrat_48, LV_PART_MAIN);
-  lv_obj_set_style_text_color(title, lv_color_hex(0xD0D8E0), LV_PART_MAIN);
-  lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 30);
-
-  value = lv_label_create(parent);
-  lv_label_set_text(value, "--.- C");
-  lv_obj_set_style_text_font(value, &lv_font_montserrat_48, LV_PART_MAIN);
-  lv_obj_set_style_text_color(value, lv_color_hex(0xFFEB3B), LV_PART_MAIN);
-  lv_obj_set_width(value, LV_PCT(100));
-  lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-  lv_obj_align(value, LV_ALIGN_CENTER, 0, 10);
-
-  g_temp_value_label = value;
-  update_temp_label(g_temp_value_label);
+  create_label(parent, &g_title_label, "System Monitor", COLOR_TITLE, 10u);
+  create_label(parent, &g_temp_label, "CPU T --.-", COLOR_TEMP, FIRST_LINE_Y);
+  create_label(parent, &g_cpu_label, "CPU % --", COLOR_CPU,
+               (uint16_t) (FIRST_LINE_Y + LINE_STEP_PX));
+  create_label(parent, &g_mem_label, "MEM % --", COLOR_MEM,
+               (uint16_t) (FIRST_LINE_Y + 2u * LINE_STEP_PX));
+  create_label(parent, &g_disk_label, "DISK GB --", COLOR_DISK,
+               (uint16_t) (FIRST_LINE_Y + 3u * LINE_STEP_PX));
 
   /* Fixed backlight brightness (net control will override this later). */
   if (display_backlight_set_brightness(DEFAULT_BACKLIGHT_BRIGHTNESS) != 0) {
@@ -144,22 +349,31 @@ static void create_sysmon_screen(lv_obj_t *parent)
             DEFAULT_BACKLIGHT_BRIGHTNESS);
   }
 
-  g_temp_timer = lv_timer_create(temp_timer_cb, TEMP_UPDATE_PERIOD_MS, NULL);
+  /* Initial update, then periodic refresh every 5 seconds. */
+  update_stats(NULL);
+  g_stats_timer = lv_timer_create(update_stats, STATS_UPDATE_PERIOD_MS, NULL);
 }
 
 /**
  * @brief Release the system monitor app's resources.
  *
- * Deletes LVGL timers and clears object references so no dangling callbacks
- * remain after the app is switched away.
+ * Deletes the stats timer and clears object references so no dangling
+ * callbacks remain after the app is switched away.
  */
 static void destroy_sysmon(void)
 {
-  if (g_temp_timer != NULL) {
-    lv_timer_del(g_temp_timer);
-    g_temp_timer = NULL;
+  if (g_stats_timer != NULL) {
+    lv_timer_del(g_stats_timer);
+    g_stats_timer = NULL;
   }
-  g_temp_value_label = NULL;
+  g_title_label = NULL;
+  g_temp_label = NULL;
+  g_cpu_label = NULL;
+  g_mem_label = NULL;
+  g_disk_label = NULL;
+  g_cpu_initialized = 0;
+  g_cpu_prev_total = 0u;
+  g_cpu_prev_idle = 0u;
 }
 
 /**
