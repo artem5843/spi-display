@@ -56,32 +56,62 @@ int gpio_set_output(unsigned int pin);
 int gpio_write(unsigned int pin, bool level);
 
 /*============================================================================
- * Hardware PWM (BCM2835 PWM1 channel, GPIO 13 / board pin 33)
+ * Hardware PWM (BCM2835 PWM1 channel 2, GPIO 13 / board pin 33)
  *============================================================================*/
 
-/** @brief PWM peripheral base address on BCM2835 (Raspberry Pi B+). */
-#define PWM_BASE 0x2020C000u
+/** @brief PWM peripheral base address.
+ *
+ * Pi 1/Zero/Zero W (BCM2835): 0x2020C000
+ * Pi 2/3 (BCM2836/BCM2837):   0x3F20C000
+ * Pi 4 (BCM2711):             0xFE20C000
+ *
+ * Check /proc/iomem on your Pi for the correct address.
+ */
+#ifndef BOARD_PWM_BASE
+#define BOARD_PWM_BASE 0x2020C000u
+#endif
 
-/** @brief Size of the PWM register block. */
+/** @brief PWM peripheral base address (used when BOARD_PWM_BASE is not defined). */
+#define PWM_BASE BOARD_PWM_BASE
+
+/** @brief PWM register block size. */
 #define PWM_REGISTER_BLOCK_SIZE 4096u
 
 /** @brief PWM control register offset. */
 #define PWM_CTL 0x00u
-/** @brief PWM range 2 register offset (channel 1). */
-#define PWM_RNG2 0x1Cu
-/** @brief PWM data 2 register offset (channel 1). */
-#define PWM_DAT2 0x20u
+/** @brief PWM range 1 register offset (channel 2, GPIO 13). */
+#define PWM_RNG1 0x10u
+/** @brief PWM data 1 register offset (channel 2, GPIO 13). */
+#define PWM_DAT1 0x14u
+/** @brief PWM range 2 register offset (channel 2: GPIO 13/19). */
+#define PWM_RNG2 0x20u
+/** @brief PWM data 2 register offset (channel 2: GPIO 13/19). */
+#define PWM_DAT2 0x24u
 
-/** @brief PWM_CTL: Channel 1 enable. */
-#define PWM_CH1_ENABLE 0x01u
-/** @brief PWM_CTL: Channel 1 mark:space mode (bit 5). */
-#define PWM_CH1_MODE_MS 0x20u
+/** @brief PWM_CTL: Channel 2 enable + mark:space mode (0x81). */
+#define PWM_CTL_CH2_ENABLE_MS 0x0300
+
+/** @brief PWM clock manager base address. */
+#define CM_BASE 0x20101000u
+
+/** @brief CM_PWMCTL register offset. */
+#define CM_PWMCTL 0xA0u
+/** @brief CM_PWMDIV register offset. */
+#define CM_PWMDIV 0xB0u
+
+/** @brief CM register password for write access (bits 31:24). */
+#define CM_PASSWORD (0x5Au << 24)
 
 /**
  * @brief Initialize hardware PWM on a pin.
  *
- * Configures the pin for ALT5 (PWM1 on GPIO 13) and starts the PWM channel
- * with a range of 100, so duty cycle can be set in percent (0-100).
+ * Configures the pin for ALT0 (PWM1 on GPIO 13), enables the PWM clock via
+ * the clock manager, and starts PWM channel 2 with a range of 100, so duty
+ * cycle can be set in percent (0-100).
+ *
+ * Accesses PWM and clock manager registers directly via /dev/mem — no kernel
+ * device tree overlay required. Requires root privileges (same as
+ * /dev/spidev and /dev/gpiomem).
  *
  * @param pin GPIO number (only 13 is supported).
  * @return 0 on success, -1 on failure with errno set.

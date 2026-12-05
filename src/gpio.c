@@ -1,7 +1,10 @@
 /**
  * @file gpio.c
  * @brief Register-level GPIO access for BCM283x and BCM271x Raspberry Pi boards.
+ *
+ * _DEFAULT_SOURCE exposes usleep() under -D_POSIX_C_SOURCE=200809L.
  */
+#define _DEFAULT_SOURCE
 
 #include "sysdisp/gpio.h"
 
@@ -47,6 +50,9 @@ static volatile uint32_t *gpio_base;
 
 /** @brief Base address of the mapped PWM register block. */
 static volatile uint32_t *pwm_base;
+
+/** @brief Base address of the clock. */
+static volatile uint32_t *clock_base;
 
 /**
  * @brief Map the GPIO peripheral into the process address space.
@@ -174,7 +180,8 @@ int gpio_write(unsigned int pin, bool level)
 int gpio_pwm_init(unsigned int pin)
 {
   int descriptor;
-  void *mapping;
+  void *pwm_mapping;
+  void *cm_mapping;
   size_t register_index;
   unsigned int shift;
   uint32_t value;
@@ -188,27 +195,38 @@ int gpio_pwm_init(unsigned int pin)
     return -1;
   }
 
-  /* Map PWM registers via /dev/mem. */
   descriptor = open("/dev/mem", O_RDWR | O_SYNC);
   if (descriptor < 0) {
     SD_LOGE("cannot open /dev/mem: %s", strerror(errno));
-    SD_LOGE("hint: run as root to access hardware PWM");
     return -1;
   }
 
-  mapping = mmap(NULL, PWM_REGISTER_BLOCK_SIZE, PROT_READ | PROT_WRITE,
-                 MAP_SHARED, descriptor, PWM_BASE);
-  if (mapping == MAP_FAILED) {
+  pwm_mapping = mmap(NULL, PWM_REGISTER_BLOCK_SIZE, PROT_READ | PROT_WRITE,
+                     MAP_SHARED, descriptor, PWM_BASE);
+  if (pwm_mapping == MAP_FAILED) {
     int saved_errno = errno;
     close(descriptor);
     errno = saved_errno;
     SD_LOGE("mmap(/dev/mem PWM) failed: %s", strerror(errno));
     return -1;
   }
-  close(descriptor);
-  pwm_base = mapping;
+  pwm_base = pwm_mapping;
 
-  /* Set GPIO 13 function select to ALT0 (PWM1 on GPIO 13). ALT0 = function code 4. */
+  cm_mapping = mmap(NULL, PWM_REGISTER_BLOCK_SIZE, PROT_READ | PROT_WRITE,
+                    MAP_SHARED, descriptor, CM_BASE);
+  if (cm_mapping == MAP_FAILED) {
+    int saved_errno = errno;
+    munmap(pwm_mapping, PWM_REGISTER_BLOCK_SIZE);
+    pwm_base = NULL;
+    close(descriptor);
+    errno = saved_errno;
+    SD_LOGE("mmap(/dev/mem CM) failed: %s", strerror(errno));
+    return -1;
+  }
+  clock_base = cm_mapping;
+
+  close(descriptor);
+
   register_index = GPIO_FSEL_REGISTER(pin);
   shift = (pin % 10u) * 3u;
   value = gpio_base[register_index];
@@ -216,18 +234,27 @@ int gpio_pwm_init(unsigned int pin)
   value |= 4u << shift;
   gpio_base[register_index] = value;
 
-  /* Stop PWM1 before configuring. */
-  pwm_base[PWM_CTL / 4] &= ~PWM_CH1_ENABLE;
+  pwm_base[PWM_CTL / 4] &= ~PWM_CTL_CH2_ENABLE_MS;
+  usleep(1000);
 
-  /* Set range to 100 for percent-based duty cycle. */
+  clock_base[CM_PWMCTL / 4] = CM_PASSWORD | (1u << 5);
+  while (clock_base[CM_PWMCTL / 4] & (1u << 7)) {
+  }
+  clock_base[CM_PWMDIV / 4] = CM_PASSWORD | (192u << 12);
+  clock_base[CM_PWMCTL / 4] = CM_PASSWORD | (1u << 4) | 1u;
+  while (!(clock_base[CM_PWMCTL / 4] & (1u << 7))) {
+  }
+
   pwm_base[PWM_RNG2 / 4] = 100u;
-
-  /* Set mode: mark:space, enable channel 1. */
-  pwm_base[PWM_CTL / 4] = PWM_CH1_ENABLE | PWM_CH1_MODE_MS;
-
-  /* Start at 100% duty cycle. */
   pwm_base[PWM_DAT2 / 4] = 100u;
 
+  pwm_base[PWM_CTL / 4] = PWM_CTL_CH2_ENABLE_MS;
+  usleep(1000);
+
+  if (pwm_base[PWM_RNG2 / 4] != 100u) {
+    SD_LOGW("PWM RNG2 did not take effect: read back 0x%08X",
+            pwm_base[PWM_RNG2 / 4]);
+  }
   SD_LOGI("PWM1 init on GPIO %u: CTL=0x%X RNG2=%u DAT2=%u",
           pin,
           pwm_base[PWM_CTL / 4],
@@ -269,8 +296,12 @@ int gpio_pwm_set(unsigned int pin, uint8_t percent)
 void gpio_pwm_deinit(void)
 {
   if (pwm_base != NULL) {
-    pwm_base[PWM_CTL / 4] &= ~PWM_CH1_ENABLE;
+    pwm_base[PWM_CTL / 4] &= ~PWM_CTL_CH2_ENABLE_MS;
     munmap((void *) pwm_base, PWM_REGISTER_BLOCK_SIZE);
     pwm_base = NULL;
+  }
+  if (clock_base != NULL) {
+    munmap((void *) clock_base, PWM_REGISTER_BLOCK_SIZE);
+    clock_base = NULL;
   }
 }
