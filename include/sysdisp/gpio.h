@@ -97,7 +97,7 @@ int gpio_write(unsigned int pin, bool level);
 /** @brief CM_PWMCTL register offset. */
 #define CM_PWMCTL 0xA0u
 /** @brief CM_PWMDIV register offset. */
-#define CM_PWMDIV 0xB0u
+#define CM_PWMDIV 0xA4u
 
 /** @brief CM register password for write access (bits 31:24). */
 #define CM_PASSWORD (0x5Au << 24)
