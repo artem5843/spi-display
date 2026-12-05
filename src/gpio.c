@@ -255,20 +255,6 @@ int gpio_pwm_init(unsigned int pin)
     SD_LOGW("PWM RNG2 did not take effect: read back 0x%08X",
             pwm_base[PWM_RNG2 / 4]);
   }
-  SD_LOGI("PWM1 init on GPIO %u: CTL=0x%X RNG2=%u DAT2=%u",
-          pin,
-          pwm_base[PWM_CTL / 4],
-          pwm_base[PWM_RNG2 / 4],
-          pwm_base[PWM_DAT2 / 4]);
-
-  SD_LOGI("CTL=0x%08X STA=0x%08X RNG2=%u DAT2=%u GPFSEL1=0x%08X CMCTL=0x%08X CMDIV=0x%08X",
-          pwm_base[PWM_CTL / 4],
-          pwm_base[0x04 / 4],
-          pwm_base[PWM_RNG2 / 4],
-          pwm_base[PWM_DAT2 / 4],
-          gpio_base[1],
-          clock_base[CM_PWMCTL / 4],
-          clock_base[CM_PWMDIV / 4]);
 
   return 0;
 }
@@ -294,15 +280,7 @@ int gpio_pwm_set(unsigned int pin, uint8_t percent)
     errno = EINVAL;
     return -1;
   }
-
   pwm_base[PWM_DAT2 / 4] = (uint32_t) percent;
-
-  SD_LOGI("dimming test: backlight %u%% -> DAT2=%u duty=%u/100, freq=%u Hz",
-        percent,
-        pwm_base[PWM_DAT2 / 4],
-        pwm_base[PWM_DAT2 / 4],
-        19200000u / 192u / pwm_base[PWM_RNG2 / 4]);
-
   return 0;
 }
 
