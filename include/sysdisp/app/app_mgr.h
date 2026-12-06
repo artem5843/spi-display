@@ -12,6 +12,7 @@
 
 #include "sysdisp/app/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -59,5 +60,27 @@ int app_mgr_dispatch_data(const char *app_id, const uint8_t *payload, size_t len
  * Safe to call when no app is active.
  */
 void app_mgr_shutdown(void);
+
+/**
+ * @brief Enable or disable automatic cycling through registered apps.
+ *
+ * When enabled, the app manager switches to the next registered app every
+ * `interval_ms` milliseconds, wrapping around to the first app after the
+ * last. The timer runs on the LVGL thread, so all LVGL calls happen there.
+ *
+ * Switching to an app manually (via app_mgr_show) does not disable
+ * auto-switching; the timer continues from whatever app is active when it
+ * next fires.
+ *
+ * @param enable true to start automatic switching, false to stop.
+ * @param interval_ms Interval between switches in milliseconds.
+ * @return 0 on success, -1 on failure (e.g. interval is 0 while enabling).
+ */
+int app_mgr_autoswitch_set(bool enable, uint32_t interval_ms);
+
+/**
+ * @brief Get whether automatic app switching is currently enabled.
+ */
+bool app_mgr_autoswitch_enabled(void);
 
 #endif /* SYSDISP_APP_APP_MGR_H */

@@ -38,11 +38,22 @@ Phase 4 (keepalive/reliability), Phase 5 (protocol-driven UI engine), Phase 6
 
 - **App manager** (`src/app_mgr.c`, `include/sysdisp/app/app_mgr.h`,
   `include/sysdisp/app/app.h`): static registry of native apps,
-  create-on-switch screen lifecycle (destroy active app UI before creating the
-  new one), `init`/`show`/`get_active`/`dispatch_data`/`shutdown`.
+  create-on-switch screen lifecycle. Before each app's `create()`, the active
+  LVGL screen is cleaned (`lv_obj_clean`) so the previous app's display data
+  is not left on screen; each app renders its full UI fresh on switch.
+  `init`/`show`/`get_active`/`dispatch_data`/`shutdown`.
 - **`sysmon` app** (`src/apps/app_sysmon.c`, renamed from `app_temp`): system
   monitor screen showing CPU temperature, CPU load, memory usage, and disk
   usage, each on its own colored line; stats refresh every 5 seconds.
+- **`sysclock` app** (`src/apps/app_sysclock.c`): system clock showing local
+  time in HH:MM format on a dark background, updated every second via
+  `localtime()`/`strftime()`.
+- **Automatic app switching** (`src/app_mgr.c`, `include/sysdisp/app/app_mgr.h`):
+  opt-in mode that cycles through all registered apps in a loop with a
+  configurable interval (default 60 s). Disabled by default; enable at build
+  time with
+  `make EXTRA_CPPFLAGS="-DSYSDISP_AUTOSWITCH_INTERVAL_MS=60000"`. The timer
+  runs on the LVGL thread and wraps around to the first app after the last.
 - **Backlight hardware PWM** (`src/gpio.c`, `include/sysdisp/gpio.h`,
   `src/display.c`): PWM1 channel on GPIO 13 (board pin 33) driven via `/dev/mem`
   — no device-tree overlay or kernel module; zero CPU load for dimming.

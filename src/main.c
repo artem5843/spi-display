@@ -21,6 +21,17 @@
 #define DEFAULT_APP_ID "sysmon"
 
 /**
+ * @brief Automatic app switching interval in milliseconds (0 = disabled).
+ *
+ * Define at build time, e.g.
+ *   make EXTRA_CPPFLAGS="-DSYSDISP_AUTOSWITCH_INTERVAL_MS=60000"
+ * to cycle through all registered apps every 60 seconds.
+ */
+#ifndef SYSDISP_AUTOSWITCH_INTERVAL_MS
+#define SYSDISP_AUTOSWITCH_INTERVAL_MS 60000u
+#endif
+
+/**
  * @brief Sleep for the given number of milliseconds.
  *
  * Used to pace the LVGL timer handler loop.
@@ -70,6 +81,15 @@ int main(void)
     return EXIT_FAILURE;
   }
   SD_LOGI("default app '%s' ready", DEFAULT_APP_ID);
+
+#if SYSDISP_AUTOSWITCH_INTERVAL_MS > 0u
+  if (app_mgr_autoswitch_set(true, SYSDISP_AUTOSWITCH_INTERVAL_MS) != 0) {
+    SD_LOGE("cannot enable automatic app switching");
+    app_mgr_shutdown();
+    display_shutdown();
+    return EXIT_FAILURE;
+  }
+#endif
 
   while (1) {
     lv_timer_handler();
