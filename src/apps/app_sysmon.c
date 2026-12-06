@@ -34,37 +34,24 @@
 #define DISK_PATH "/mnt/mmcblk0p2"
 
 /** @brief Stats refresh period in milliseconds. */
-#define STATS_UPDATE_PERIOD_MS 5000u
+#define STATS_UPDATE_PERIOD_MS 10000u
+
+/** @brief Stats refresh period in milliseconds. */
+#define STATS_PARAMETERS_CNT 4u
 
 /** @brief Default backlight brightness in percent (0 = off, 100 = full). */
 #define DEFAULT_BACKLIGHT_BRIGHTNESS 30u
 
-/** @brief Vertical step between stat lines, in pixels. */
-#define LINE_STEP_PX 40
-
-/** @brief First stat line Y offset, in pixels. */
-#define FIRST_LINE_Y 50u
-
-/** @brief Foreground color: title (light gray). */
-#define COLOR_TITLE 0xD0D8E0u
-/** @brief Foreground color: CPU temperature (yellow). */
-#define COLOR_TEMP 0xFFEB3Bu
-/** @brief Foreground color: CPU load (cyan). */
-#define COLOR_CPU 0x00BCD4u
-/** @brief Foreground color: Memory (green). */
-#define COLOR_MEM 0x4CAF50u
-/** @brief Foreground color: Disk (orange). */
-#define COLOR_DISK 0xFF9800u
+/** @brief Foreground color (yellow). */
+#define COLOR_FG 0x7DD87Du
 
 /** @brief Background color (same dark for all lines). */
 #define COLOR_BG 0x102030u
 
 /** @brief Label objects for each stat line. */
-static lv_obj_t *g_title_label;
-static lv_obj_t *g_temp_label;
-static lv_obj_t *g_cpu_label;
-static lv_obj_t *g_mem_label;
-static lv_obj_t *g_disk_label;
+static lv_obj_t *g_icon_label;
+static lv_obj_t *g_desc_label;
+static lv_obj_t *g_value_label;
 
 /** @brief Stats refresh timer. */
 static lv_timer_t *g_stats_timer;
@@ -73,6 +60,9 @@ static lv_timer_t *g_stats_timer;
 static unsigned long g_cpu_prev_total = 0u;
 static unsigned long g_cpu_prev_idle = 0u;
 static int g_cpu_initialized = 0;
+
+/** @brief Parameter to show */
+static unsigned int g_sysmon_cycle = 1;
 
 /**
  * @brief Read the CPU temperature in millidegrees Celsius.
@@ -241,14 +231,15 @@ static int read_disk_gb(uint64_t *used_tenths, uint64_t *total_tenths)
  * @param y        Vertical offset from the top, in pixels.
  */
 static void create_label(lv_obj_t *parent, lv_obj_t **out, const char *text,
-                         uint32_t color, uint16_t y)
+                         uint32_t color, uint16_t x, uint16_t y)
 {
   lv_obj_t *label = lv_label_create(parent);
   lv_label_set_text(label, text);
-  lv_obj_set_style_text_font(label, &lv_font_montserrat_24, LV_PART_MAIN);
+  lv_obj_set_style_text_font(label, &lv_font_montserrat_36, LV_PART_MAIN);
   lv_obj_set_style_text_color(label, lv_color_hex(color), LV_PART_MAIN);
   lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
-  lv_obj_align(label, LV_ALIGN_TOP_LEFT, 10, y);
+  lv_obj_set_pos(label, x, y);
+  lv_obj_align(label, LV_ALIGN_TOP_MID, 0, y);
   *out = label;
 }
 
@@ -266,57 +257,73 @@ static void update_stats(lv_timer_t *timer)
 
   (void) timer;
 
-  /* --- CPU temperature: "CPU T 23" --- */
-  {
-    int millic;
-    if (read_cpu_temp_millic(&millic) == 0) {
-      int negative = (millic < 0);
-      unsigned int value = (unsigned int) (negative ? -millic : millic);
-      snprintf(text, sizeof(text), "CPU %s%u T",
-               negative ? "-" : "", value / 1000u);
-    } else {
-      snprintf(text, sizeof(text), "CPU N/A");
+  switch (g_sysmon_cycle) {
+    /* --- CPU temperature: "CPU T 23" --- */
+    case 1: {
+      int millic;
+      if (read_cpu_temp_millic(&millic) == 0) {
+        int negative = (millic < 0);
+        unsigned int value = (unsigned int) (negative ? -millic : millic);
+        snprintf(text, sizeof(text), "%s%u.%03u C",
+          negative ? "-" : "", value / 1000u, value % 1000u);
+      } else {
+        snprintf(text, sizeof(text), "-----");
+      }
+      lv_label_set_text(g_desc_label, "CPU");
+      lv_label_set_text(g_icon_label, LV_SYMBOL_SETTINGS);
+      lv_label_set_text(g_value_label, text);
+      break;
     }
-    lv_label_set_text(g_temp_label, text);
-  }
-
-  /* --- CPU load: "CPU % 23" (whole percent) --- */
-  {
-    int cpu_pct = read_cpu_load_percent();
-    if (cpu_pct >= 0) {
-      snprintf(text, sizeof(text), "CPU %d %%", cpu_pct);
-    } else {
-      snprintf(text, sizeof(text), "CPU N/A");
+    /* --- CPU load: "CPU % 23" (whole percent) --- */
+    case 2: {
+      int cpu_pct = read_cpu_load_percent();
+      if (cpu_pct >= 0) {
+        snprintf(text, sizeof(text), "%d %%", cpu_pct);
+      } else {
+        snprintf(text, sizeof(text), "-----");
+      }
+      lv_label_set_text(g_desc_label, "CPU");
+      lv_label_set_text(g_icon_label, LV_SYMBOL_SETTINGS);
+      lv_label_set_text(g_value_label, text);
+      break;
     }
-    lv_label_set_text(g_cpu_label, text);
-  }
-
-  /* --- Memory: "MEM % 20" (whole percent) --- */
-  {
-    int mem_pct = read_mem_percent();
-    if (mem_pct >= 0) {
-      snprintf(text, sizeof(text), "MEM %d %%", mem_pct);
-    } else {
-      snprintf(text, sizeof(text), "MEM N/A");
+    /* --- Memory: "MEM % 20" (whole percent) --- */
+    case 3: {
+      int mem_pct = read_mem_percent();
+      if (mem_pct >= 0) {
+        snprintf(text, sizeof(text), "%d %%", mem_pct);
+      } else {
+        snprintf(text, sizeof(text), "-----");
+      }
+      lv_label_set_text(g_desc_label, "RAM");
+      lv_label_set_text(g_icon_label, LV_SYMBOL_BARS);
+      lv_label_set_text(g_value_label, text);
+      break;
     }
-    lv_label_set_text(g_mem_label, text);
-  }
-
-  /* --- Disk: "DISK GB 0.5 / 3.2" (one digit after point) --- */
-  {
-    uint64_t used_tenths = 0u;
-    uint64_t total_tenths = 0u;
-    if (read_disk_gb(&used_tenths, &total_tenths) == 0) {
-      snprintf(text, sizeof(text),
-               "DISK %lu.%lu / %lu.%lu GB",
+    /* --- Disk: "DISK GB 0.5 / 3.2" (one digit after point) --- */
+    case 4: {
+      uint64_t used_tenths = 0u;
+      uint64_t total_tenths = 0u;
+      if (read_disk_gb(&used_tenths, &total_tenths) == 0) {
+        snprintf(text, sizeof(text),
+               "%lu.%lu / %lu.%lu",
                (unsigned long) (used_tenths / 10u),
                (unsigned long) (used_tenths % 10u),
                (unsigned long) (total_tenths / 10u),
                (unsigned long) (total_tenths % 10u));
-    } else {
-      snprintf(text, sizeof(text), "DISK GB N/A");
+      } else {
+        snprintf(text, sizeof(text), "-----");
+      }
+      lv_label_set_text(g_desc_label, "SD CARD");
+      lv_label_set_text(g_icon_label, LV_SYMBOL_SD_CARD);
+      lv_label_set_text(g_value_label, text);
+      break;
     }
-    lv_label_set_text(g_disk_label, text);
+  }
+
+  g_sysmon_cycle++;
+  if (g_sysmon_cycle > STATS_PARAMETERS_CNT ) {
+    g_sysmon_cycle = 1u;
   }
 }
 
@@ -334,14 +341,13 @@ static void create_sysmon_screen(lv_obj_t *parent)
   lv_obj_set_style_bg_color(parent, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, LV_PART_MAIN);
 
-  create_label(parent, &g_title_label, "System Monitor", COLOR_TITLE, 10u);
-  create_label(parent, &g_temp_label, "CPU T --.-", COLOR_TEMP, FIRST_LINE_Y);
-  create_label(parent, &g_cpu_label, "CPU % --", COLOR_CPU,
-               (uint16_t) (FIRST_LINE_Y + LINE_STEP_PX));
-  create_label(parent, &g_mem_label, "MEM % --", COLOR_MEM,
-               (uint16_t) (FIRST_LINE_Y + 2u * LINE_STEP_PX));
-  create_label(parent, &g_disk_label, "DISK GB --", COLOR_DISK,
-               (uint16_t) (FIRST_LINE_Y + 3u * LINE_STEP_PX));
+  create_label(parent, &g_desc_label, "-----", COLOR_FG, 0, 20);
+
+  create_label(parent, &g_icon_label, LV_SYMBOL_SETTINGS, COLOR_FG, 0, 80);
+  lv_obj_set_style_text_font(g_icon_label, &lv_font_montserrat_48, LV_PART_MAIN);
+
+  create_label(parent, &g_value_label, "-----", COLOR_FG, 0, 150);
+
 
   /* Fixed backlight brightness (net control will override this later). */
   if (display_backlight_set_brightness(DEFAULT_BACKLIGHT_BRIGHTNESS) != 0) {
@@ -366,11 +372,8 @@ static void destroy_sysmon(void)
     lv_timer_del(g_stats_timer);
     g_stats_timer = NULL;
   }
-  g_title_label = NULL;
-  g_temp_label = NULL;
-  g_cpu_label = NULL;
-  g_mem_label = NULL;
-  g_disk_label = NULL;
+  g_icon_label = NULL;
+  g_value_label = NULL;
   g_cpu_initialized = 0;
   g_cpu_prev_total = 0u;
   g_cpu_prev_idle = 0u;
