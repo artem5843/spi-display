@@ -223,7 +223,8 @@ settings: `LV_MEM_SIZE` is 128 KB, the color format is
 │   ├── spi.c               spidev implementation
 │   └── st7789.c            ST7789 protocol implementation
 ├── docs/
-│   ├── implementation-plan.md  display server plan (network, multi-app, phases)
+│   ├── plan.md             display server plan (network, multi-app, phases)
+│   ├── readiness.md        what is done, tested, and current progress
 │   └── lvgl.md             LVGL integration notes
 ├── lvgl/                   LVGL submodule
 ├── lv_conf.h               LVGL configuration
@@ -289,9 +290,11 @@ More details are in [docs/lvgl.md](docs/lvgl.md).
 
 The longer-term plan (multiple screens, remote control over TCP, power
 management, piCore packaging) is tracked in
-[docs/implementation-plan.md](docs/implementation-plan.md). It is implemented in
-phases; the current codebase is past Phase 0 and Phase 1 (display server core
-refactor).
+[docs/plan.md](docs/plan.md). It is implemented in phases; the current codebase
+is past Phase 0 and Phase 1 (display server core refactor).
+
+See [docs/readiness.md](docs/readiness.md) for a short history of what is done,
+what is tested, and the current progress against the plan.
 
 ## Troubleshooting
 

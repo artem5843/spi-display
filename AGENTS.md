@@ -125,6 +125,36 @@ The bar: you should be able to point to evidence that each requirement is met, n
 
 ---
 
+## 8. Keep Docs in Sync After Code Changes
+
+**Documentation drift is a silent failure.** Any change to code (features, build
+targets, hardware defaults, file layout, or behavior) must be reflected in the
+project docs, or the docs become wrong and misleading.
+
+After any code change, check and update these files:
+
+- `README.md` — user-facing description, features, build/run instructions,
+  hardware table, configuration macros, project layout, architecture, and
+  troubleshooting.
+- `docs/plan.md` — implementation plan; mark phases/blocks as done or planned,
+  keep code-layout listings and status current.
+- `docs/readiness.md` — short history / release notes and current progress
+  against the plan; update when a phase or block becomes done or tested.
+
+Before calling a task finished:
+
+- Re-read the changed code and ask: "Does any doc still say something that is
+  now false?" (e.g. a removed feature, a renamed app, a new build target, a
+  different default pin.)
+- Grep the docs for terms you changed (app names, macro names, file paths,
+  binary paths) to catch stale references.
+- Update `docs/readiness.md` if a phase/block moved from planned to done.
+
+The bar: after your change, a reader following the docs should not encounter
+any statement that contradicts the actual code.
+
+---
+
 ## How to Know These Guidelines Are Working
 
 - Diffs contain fewer unrelated changes.
