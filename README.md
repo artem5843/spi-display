@@ -218,7 +218,7 @@ settings: `LV_MEM_SIZE` is 128 KB, the color format is
 │   ├── app_mgr.c           app registry and screen lifecycle
 │   ├── apps/
 │   │   ├── app_sysmon.c    system monitor app (CPU temp/load/mem/disk)
-│   │   └── app_sysclock.c  system clock app (HH:MM from system time)
+│   │   └── app_calendar.c  full-screen LVGL calendar app
 │   ├── display.c           board facade (init, sleep, backlight, present)
 │   ├── gpio.c              BCM283x/BCM271x GPIO + hardware PWM
 │   ├── lvgl_port.c         LVGL flush/tick/display registration

@@ -45,9 +45,8 @@ Phase 4 (keepalive/reliability), Phase 5 (protocol-driven UI engine), Phase 6
 - **`sysmon` app** (`src/apps/app_sysmon.c`, renamed from `app_temp`): system
   monitor screen showing CPU temperature, CPU load, memory usage, and disk
   usage, each on its own colored line; stats refresh every 5 seconds.
-- **`sysclock` app** (`src/apps/app_sysclock.c`): system clock showing local
-  time in HH:MM format on a dark background, updated every second via
-  `localtime()`/`strftime()`.
+- **`syscalendar` app** (`src/apps/app_calendar.c`): full-screen LVGL calendar
+  showing the current month. No time display; purely a calendar view.
 - **Automatic app switching** (`src/app_mgr.c`, `include/sysdisp/app/app_mgr.h`):
   opt-in mode that cycles through all registered apps in a loop with a
   configurable interval (default 60 s). Disabled by default; enable at build

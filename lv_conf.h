@@ -1257,7 +1257,7 @@
 
 #if LV_USE_CALENDAR
 /** Week starts on Monday */
-#define LV_CALENDAR_WEEK_STARTS_MONDAY 0
+#define LV_CALENDAR_WEEK_STARTS_MONDAY 1
 
 /** Shortened string for Monday */
 #define LV_MONDAY_STR "Mo"
