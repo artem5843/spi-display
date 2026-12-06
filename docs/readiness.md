@@ -73,7 +73,7 @@ Phase 4 (keepalive/reliability), Phase 5 (protocol-driven UI engine), Phase 6
 | 0 | Baseline / guardrails | **done, tested** | Clean `make`/`make zig` builds; sysmon screen runs. |
 | 1 | App manager + sysmon app | **done, tested** | `sd_app_t` interface, create-on-switch lifecycle, no dangling callbacks. |
 | 1 | Backlight hardware PWM | **done, tested** | GPIO 13 / pin 33 via `/dev/mem`; on/off and brightness. |
-| 1 | Display sleep/wake + blanking | **done** | SLPIN/SLPOUT, DISPOFF/DISPON implemented in facade. |
+| 1 | Display sleep/wake + blanking | **done, tested** | SLPIN/SLPOUT, DISPOFF/DISPON implemented in facade. |
 | 2 | Network/TCP control (`net_server.c`, `msg_queue.c`) | **planned** | Not implemented yet — no TCP server in tree. |
 | 3 | DATA channel (`on_data`, rate limiting) | **planned** | `on_data` exists on `sd_app_t` but is unused/reserved. |
 | 4 | Keepalive timeout, default-screen fallback, graceful shutdown | **planned** | |
