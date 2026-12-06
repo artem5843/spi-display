@@ -41,7 +41,7 @@ CC := $(CROSS_CC)
 endif
 
 # Project sources (including the LVGL display port and app modules).
-SOURCES := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(SRC_DIR)/apps/*.c)
+SOURCES := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(SRC_DIR)/apps/*.c) $(wildcard $(SRC_DIR)/icons/*.c)
 
 # Project-only object files (kept separate from LVGL so `make clean` doesn't
 # force a full LVGL rebuild).

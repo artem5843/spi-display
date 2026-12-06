@@ -8,9 +8,6 @@
 
 #include "sysdisp/app/app.h"
 #include "sysdisp/log.h"
-
-#include <lvgl.h>
-
 #include <time.h>
 
 /** @brief Background color (dark, same as other apps). */

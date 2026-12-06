@@ -21,11 +21,11 @@
 #include "sysdisp/display.h"
 #include "sysdisp/log.h"
 
-#include <lvgl.h>
-
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/statvfs.h>
+#include <time.h>
 
 /** @brief Path to the Linux thermal zone temperature on Raspberry Pi. */
 #define CPU_TEMP_PATH "/sys/class/thermal/thermal_zone0/temp"
@@ -37,21 +37,33 @@
 #define STATS_UPDATE_PERIOD_MS 10000u
 
 /** @brief Stats refresh period in milliseconds. */
-#define STATS_PARAMETERS_CNT 4u
+#define STATS_PARAMETERS_CNT 5u
 
 /** @brief Default backlight brightness in percent (0 = off, 100 = full). */
 #define DEFAULT_BACKLIGHT_BRIGHTNESS 30u
 
-/** @brief Foreground color (yellow). */
+/** @brief Foreground color light green */
 #define COLOR_FG 0x7DD87Du
+
+/** @brief Color (black). */
+#define COLOR_BLACK 0x000000u
+
+/** @brief Color (yellow). */
+#define COLOR_YELLOW 0xFFFF00u
 
 /** @brief Background color (same dark for all lines). */
 #define COLOR_BG 0x102030u
+
+LV_IMAGE_DECLARE(icon_calendar);
 
 /** @brief Label objects for each stat line. */
 static lv_obj_t *g_icon_label;
 static lv_obj_t *g_desc_label;
 static lv_obj_t *g_value_label;
+static lv_obj_t *g_calendar_img;
+static lv_obj_t *g_calendar_day_label;
+static lv_obj_t *g_calendar_month_label;
+static lv_obj_t *g_calendar_weekday_label;
 
 /** @brief Stats refresh timer. */
 static lv_timer_t *g_stats_timer;
@@ -254,8 +266,17 @@ static void create_label(lv_obj_t *parent, lv_obj_t **out, const char *text,
 static void update_stats(lv_timer_t *timer)
 {
   char text[64];
-
   (void) timer;
+
+  if (g_sysmon_cycle == 1) {
+    lv_obj_set_hidden(g_desc_label, false);
+    lv_obj_set_hidden(g_icon_label, false);
+    lv_obj_set_hidden(g_value_label, false);
+    lv_obj_set_hidden(g_calendar_img, true);
+    lv_obj_set_hidden(g_calendar_day_label, true);
+    lv_obj_set_hidden(g_calendar_weekday_label, true);
+    lv_obj_set_hidden(g_calendar_month_label, true);
+  }
 
   switch (g_sysmon_cycle) {
     /* --- CPU temperature: "CPU T 23" --- */
@@ -319,6 +340,103 @@ static void update_stats(lv_timer_t *timer)
       lv_label_set_text(g_value_label, text);
       break;
     }
+    /* --- Calendar Date --- */
+    case 5: {
+      lv_obj_set_hidden(g_calendar_img, false);
+      lv_obj_set_hidden(g_calendar_day_label, false);
+      lv_obj_set_hidden(g_calendar_weekday_label, false);
+      lv_obj_set_hidden(g_calendar_month_label, false);
+      lv_obj_set_hidden(g_desc_label, true);
+      lv_obj_set_hidden(g_icon_label, true);
+      lv_obj_set_hidden(g_value_label, true);
+
+      /* Set the calendar to the current local date. */
+      time_t now;
+      struct tm *tm;
+      time(&now);
+      tm = localtime(&now);
+      if (tm != NULL) {
+        snprintf(text, sizeof(text), "%02u", (uint32_t) tm->tm_mday);
+        lv_label_set_text(g_calendar_day_label, text);
+
+        uint32_t month = (uint32_t) tm->tm_mon + 1;
+        switch (month) {
+          case 1:
+            lv_label_set_text(g_calendar_month_label, "JANUARY");
+            break;
+          case 2:
+            lv_label_set_text(g_calendar_month_label, "FEBRUARY");
+            break;
+          case 3:
+            lv_label_set_text(g_calendar_month_label, "MARCH");
+            break;
+          case 4:
+            lv_label_set_text(g_calendar_month_label, "APRIL");
+            break;
+          case 5:
+            lv_label_set_text(g_calendar_month_label, "MAY");
+            break;
+          case 6:
+            lv_label_set_text(g_calendar_month_label, "JUNE");
+            break;
+          case 7:
+            lv_label_set_text(g_calendar_month_label, "JULY");
+            break;
+          case 8:
+            lv_label_set_text(g_calendar_month_label, "AUGUST");
+            break;
+          case 9:
+            lv_label_set_text(g_calendar_month_label, "SEPTEMBER");
+            break;
+          case 10:
+            lv_label_set_text(g_calendar_month_label, "OCTOBER");
+            break;
+          case 11:
+            lv_label_set_text(g_calendar_month_label, "NOVEMBER");
+            break;
+          case 12:
+            lv_label_set_text(g_calendar_month_label, "DECEMBER");
+            break;
+          default:
+            lv_label_set_text(g_calendar_month_label, "-----");
+            break;
+        }
+
+        uint32_t wday = (uint32_t) tm->tm_wday;
+        if (wday == 0 || wday == 6) {
+          lv_obj_set_style_text_color(g_calendar_day_label, lv_color_hex(0xFF0000u), LV_PART_MAIN);
+        } else {
+          lv_obj_set_style_text_color(g_calendar_day_label, lv_color_hex(COLOR_BLACK), LV_PART_MAIN);
+        }
+        switch (wday) {
+          case 0:
+            lv_label_set_text(g_calendar_weekday_label, "SUNDAY");
+            break;
+          case 1:
+            lv_label_set_text(g_calendar_weekday_label, "MONDAY");
+            break;
+          case 2:
+            lv_label_set_text(g_calendar_weekday_label, "TUESDAY");
+            break;
+          case 3:
+            lv_label_set_text(g_calendar_weekday_label, "WEDNESDAY");
+            break;
+          case 4:
+            lv_label_set_text(g_calendar_weekday_label, "THURSDAY");
+            break;
+          case 5:
+            lv_label_set_text(g_calendar_weekday_label, "FRIDAY");
+            break;
+          case 6:
+            lv_label_set_text(g_calendar_weekday_label, "SATURDAY");
+            break;
+          default:
+            lv_label_set_text(g_calendar_weekday_label, "-----");
+            break;
+        }
+      }
+      break;
+    }
   }
 
   g_sysmon_cycle++;
@@ -348,6 +466,18 @@ static void create_sysmon_screen(lv_obj_t *parent)
 
   create_label(parent, &g_value_label, "-----", COLOR_FG, 0, 150);
 
+  g_calendar_img = lv_image_create(parent);
+  lv_image_set_src(g_calendar_img, &icon_calendar);
+  lv_obj_set_hidden(g_calendar_img, true);
+  create_label(parent, &g_calendar_weekday_label, "-----", COLOR_BLACK, 0, 70);
+  lv_obj_set_style_text_font(g_calendar_weekday_label, &lv_font_montserrat_18, LV_PART_MAIN);
+  lv_obj_set_hidden(g_calendar_weekday_label, true);
+  create_label(parent, &g_calendar_day_label, "--", COLOR_BLACK, 0, 95);
+  lv_obj_set_style_text_font(g_calendar_day_label, &lv_font_montserrat_48, LV_PART_MAIN);
+  lv_obj_set_hidden(g_calendar_day_label, true);
+  create_label(parent, &g_calendar_month_label, "-----", COLOR_YELLOW, 0, 165);
+  lv_obj_set_style_text_font(g_calendar_month_label, &lv_font_montserrat_20, LV_PART_MAIN);
+  lv_obj_set_hidden(g_calendar_month_label, true);
 
   /* Fixed backlight brightness (net control will override this later). */
   if (display_backlight_set_brightness(DEFAULT_BACKLIGHT_BRIGHTNESS) != 0) {
