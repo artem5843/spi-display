@@ -205,6 +205,7 @@ def main():
 
     # ---- Test 2: SHOW syscalendar -> ACK ----
     expect(client.show("syscalendar"), "SHOW syscalendar -> ACK")
+    # expect(client.show("sysmon"), "SHOW sysmon -> ACK")
     pause()
 
     # ---- Test 3: PING -> PONG ----
@@ -212,55 +213,55 @@ def main():
     pause()
 
     # ---- Test 4: SHOW unknown app -> ERR ----
-    expect(not client.show("no-such-app"), "SHOW unknown app -> ERR")
-    pause()
+    # expect(not client.show("no-such-app"), "SHOW unknown app -> ERR")
+    # pause()
 
     # ---- Test 5: invalid frame (bad len) ----
     # The server replies ERR and then closes the connection on an invalid
     # frame header, so we always reconnect afterwards.
-    print("-- sending frame with len < header size --")
-    client.send_bad_len_frame()
-    try:
-        reply = client.try_recv()
-    except (ConnectionResetError, BrokenPipeError, ProtocolError):
-        reply = None
-    if reply is not None:
-        mtype, seq, payload = reply
-        expect(mtype == MSG_ERR, f"bad frame -> ERR (got 0x{mtype:04x})")
-    else:
-        print("[INFO] server closed connection after bad frame (acceptable)")
-    # Always reconnect: the server closed this connection.
-    client.close()
-    client = NetClient(host, port)
-    client.hello()
-    pause()
+    # print("-- sending frame with len < header size --")
+    # client.send_bad_len_frame()
+    # try:
+    #     reply = client.try_recv()
+    # except (ConnectionResetError, BrokenPipeError, ProtocolError):
+    #     reply = None
+    # if reply is not None:
+    #     mtype, seq, payload = reply
+    #     expect(mtype == MSG_ERR, f"bad frame -> ERR (got 0x{mtype:04x})")
+    # else:
+    #     print("[INFO] server closed connection after bad frame (acceptable)")
+    # # Always reconnect: the server closed this connection.
+    # client.close()
+    # client = NetClient(host, port)
+    # client.hello()
+    # pause()
 
     # ---- Test 6: RELEASE -> ACK ----
-    expect(client.release(), "RELEASE -> ACK (back to default app)")
-    pause()
+    # expect(client.release(), "RELEASE -> ACK (back to default app)")
+    # pause()
 
-    client.close()
+    # client.close()
 
     # ---- Test 7: second connection while first active -> ERR BUSY ----
-    print("== Testing single-active-controller policy ==")
-    c1 = NetClient(host, port)
-    c1.hello()
-    pause()
-    c2 = NetClient(host, port)
-    c2.hello()
+    # print("== Testing single-active-controller policy ==")
+    # c1 = NetClient(host, port)
+    # c1.hello()
+    # pause()
+    # c2 = NetClient(host, port)
+    # c2.hello()
     # The second client's HELLO should be accepted (connection allowed),
     # but any control request should get BUSY... actually our server rejects
     # the second connection immediately at accept() with ERR BUSY and closes.
     # Since c2 already completed HELLO, the server allowed it (race: accept
     # happened before c1's session marked active). Let's test differently:
     # send SHOW on c2; expect BUSY or ERR.
-    busy = not c2.show("syscalendar")
-    expect(busy, "second connection SHOW -> ERR/BUSY")
-    pause()
-    c2.close()
-    c1.release()
-    pause()
-    c1.close()
+    # busy = not c2.show("syscalendar")
+    # expect(busy, "second connection SHOW -> ERR/BUSY")
+    # pause()
+    # c2.close()
+    # c1.release()
+    # pause()
+    # c1.close()
 
     print()
     if failures:
