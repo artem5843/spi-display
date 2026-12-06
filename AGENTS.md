@@ -127,6 +127,8 @@ The bar: you should be able to point to evidence that each requirement is met, n
 
 ## 8. Keep Docs in Sync After Code Changes
 
+- Review docs/plan.md and README.md to understand project goal and architecture
+
 **Documentation drift is a silent failure.** Any change to code (features, build
 targets, hardware defaults, file layout, or behavior) must be reflected in the
 project docs, or the docs become wrong and misleading.
