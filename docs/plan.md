@@ -1,16 +1,21 @@
-# SPI Display Server — Implementation Plan (Draft)
+# SPI Display Server — Implementation Plan
 
 ## Status
 
-Draft. This document is a plan for a small display server that can show multiple
-screens and accept control/data over the network.
+This document tracks the display server plan. Phases 0 and 1 are implemented;
+Phases 2 through 6 are planned and not yet built.
 
 It is intentionally grounded in the current codebase:
 
-- `src/main.c` owns init, creates one screen, and runs the LVGL loop.
+- `src/main.c` owns init (`display_init`, `lvgl_port_init`, `app_mgr_init`),
+  shows the default app via the app manager, and runs the LVGL loop.
 - `src/lvgl_port.c` wires LVGL to `display_present()` (direct mode, 2 full-screen
   RGB565 buffers, `LV_COLOR_FORMAT_RGB565_SWAPPED`).
-- `src/display.c` / `include/sysdisp/*` provide the board/display facade.
+- `src/display.c` / `include/sysdisp/*` provide the board/display facade,
+  including backlight hardware PWM and display sleep/wake/blanking.
+- `src/app_mgr.c` + `include/sysdisp/app/` implement the app registry and
+  create-on-switch screen lifecycle.
+- `src/apps/app_sysmon.c` is the built-in default app (system monitor).
 - Target is Raspberry Pi B+ (ARMv6, 512 MB RAM) running piCore; cross-build is
   done with `zig cc` (`make zig`).
 
@@ -37,12 +42,15 @@ It is intentionally grounded in the current codebase:
 
 ### 1. Single process, modular internals
 
-Run one display-server process with three layers:
+Run one display-server process. Layers 1 and 2 are implemented; layer 3 is
+planned (Phase 2):
 
 1. **Display/LVGL core** — existing `display_*` + `lvgl_port_*` responsibilities.
+   [done]
 2. **App manager** — registry of screens, active-screen lifecycle, switching.
+   [done]
 3. **Network service** — TCP server on a separate pthread; passes validated
-   messages to the LVGL thread through a queue.
+   messages to the LVGL thread through a queue. [planned: Phase 2]
 
 Rationale: on a 512 MB Pi B+ this avoids duplicate LVGL heaps/frame buffers and
 framebuffer arbitration. It also keeps "add a screen" as a compile-time module
@@ -147,9 +155,10 @@ so **Phase 1 needs no hardware changes**:
   longer idle periods (for example, after the keepalive timeout returns to the
   default screen).
 
-The backlight is a separate concern: `BLK` is hardwired to 3.3 V by default, so
-the LEDs stay on even when the panel is asleep. To control the backlight from
-software, rewire `BLK` from 3.3 V to a GPIO (one jumper, no new components).
+The backlight is controlled from software by default. Wire the panel `BLK` pin
+to GPIO 13 (board pin 33, PWM1-capable) to enable backlight on/off and dimming.
+Leave `BLK` tied to 3.3 V if you do not want software backlight control — in
+that case set `BOARD_PIN_BACKLIGHT` to `0`.
 
 Recommended wiring:
 
@@ -299,54 +308,57 @@ over display" without reflashing.
   (stop net thread, destroy app, `display_shutdown()`). LVGL and queue functions
   are never called from a signal handler.
 
-## Proposed code layout
+## Code layout
+
+Items marked **[done]** exist in the tree; items marked **[planned]** are part
+of Phase 2+ and not yet implemented.
 
 ```
 include/
   sysdisp/
-    net.h           # server start/stop, config (phase 1)
+    net.h           # server start/stop, config [planned: Phase 2]
   app/
-    app.h           # sd_app_t, registry API
-    app_mgr.h       # init/switch/dispatch
+    app.h           # sd_app_t, registry API [done]
+    app_mgr.h       # init/switch/dispatch [done]
 src/
-  main.c            # becomes thin: init, start services, run loop
-  lvgl_port.c       # LVGL init/flush/tick (existing)
-  display.c         # panel facade (existing)
-  app_mgr.c         # screen lifecycle + switching + queue drain hook
-  net_server.c      # TCP accept/read/write, framing
-  msg_queue.c       # ring buffer for net->ui messages
+  main.c            # thin entry point: init, services, run loop [done]
+  lvgl_port.c       # LVGL init/flush/tick [done]
+  display.c         # panel facade incl. backlight/sleep [done]
+  app_mgr.c         # app registry + screen lifecycle [done]
+  net_server.c      # TCP accept/read/write, framing [planned: Phase 2]
+  msg_queue.c       # ring buffer for net->ui messages [planned: Phase 2]
   apps/
-    app_sysmon.c    # system metrics screen (cpu, memory, disk space)
-    app_clock.c     # system date and time
-    app_ui_engine.c # protocol-driven renderer (phase 2)
+    app_sysmon.c    # system metrics screen (cpu, memory, disk space) [done]
+    app_clock.c     # system date and time [planned]
+    app_ui_engine.c # protocol-driven renderer [planned: Phase 5]
 docs/
-  implementation-plan.md
+  plan.md           # this document [done]
 ```
 
 The exact filenames can change; the boundary matters more than names.
 
 ## Step-by-step plan
 
-### Phase 0 — Baseline / guardrails
+### Phase 0 — Baseline / guardrails (done)
 
 Deliverables:
-- Record current behavior as baseline (`build/zig/sysdisp`, temp screen works).
+- Record current behavior as baseline (`build/zig/sysdisp`, sysmon screen works).
 - Add/confirm a clean build target for host-side checks where possible.
 - Document runtime assumptions (SPI device, thermal zone path, root access).
-- Record backlight wiring state (BLK to 3.3 V or to GPIO) as a deployment note.
+- Record backlight wiring state (BLK to GPIO 13 or to 3.3 V) as a deployment note.
 - Add backlight software PWM and dimming test logic (100% → 10% over ~23 s).
 
 Acceptance:
-- No functional change; existing temp screen still works.
+- No functional change; existing sysmon screen still works.
 - Backlight defaults to on; `display_backlight_set(false)` compiles and links.
 - Dimming test timer starts after 5 s, steps down by 10% every 1 s,
   reaches 10% and stops.
 
-### Phase 1 — Refactor into display server core
+### Phase 1 — Refactor into display server core (done)
 
 Deliverables:
 - Extract screen creation from `main.c` into `apps/app_sysmon.c`
-  (renamed from `app_temp`; it will show more than CPU temperature later).
+  (renamed from `app_temp`; it shows more than CPU temperature).
 - Introduce `sd_app_t` (`include/sysdisp/app/app.h`) and `app_mgr`
   (`include/sysdisp/app/app_mgr.h`, `src/app_mgr.c`) with `init`, `show`,
   `get_active`, `dispatch_data`, and `shutdown`.
@@ -357,7 +369,7 @@ Deliverables:
   default for the Pi B+ and keeps no dangling LVGL callbacks across switches.
 
 Acceptance:
-- Behavior identical to today (same CPU temp screen, same dimming test).
+- Behavior identical to today (same sysmon screen, same dimming test).
 - `make` / `make check` build cleanly for all project sources.
 - Switching API exists internally (even if only one app registered).
 - App destroy releases timers/LVGL objects; no dangling callbacks.
@@ -373,9 +385,9 @@ Deliverables:
 - Main loop drains queue and applies control messages.
 - Manual test via small Python script (request/response).
 
-Acceptance:
-- Can switch from temp screen to another registered native screen over TCP and
-  receive a reply.
+Acceptance (planned: Phase 2):
+- Can switch from the default sysmon screen to another registered native screen
+  over TCP and receive a reply.
 - Invalid frame does not crash server; server returns `ERR` or closes cleanly.
 - Client disconnect/timeout (no `PING`) returns to default screen.
 - Second concurrent connection is rejected with `ERR BUSY` (single active
@@ -456,13 +468,14 @@ Acceptance:
 
 ### Integration/manual tests (on Pi)
 
-- Boot to default temp screen.
-- `HELLO`/`LIST_APPS`/`SHOW`/`PING`/`RELEASE` request/response via Python script.
+- Boot to default sysmon screen.
+- `HELLO`/`LIST_APPS`/`SHOW`/`PING`/`RELEASE` request/response via Python script
+  [planned: Phase 2].
 - DATA update rate test (e.g. 10, 30, 100 msg/s) — confirm UI remains responsive;
-  measure ACK overhead if per-frame ACK is enabled.
+  measure ACK overhead if per-frame ACK is enabled. [planned: Phase 3]
 - Stop sending `PING`s / kill client / disconnect cable — default screen returns
-  within timeout.
-- Long-run soak test (hours) for memory leaks/fd leaks.
+  within timeout. [planned: Phase 4]
+- Long-run soak test (hours) for memory leaks/fd leaks. [planned: Phase 4]
 
 ### Performance notes to verify
 
@@ -489,7 +502,7 @@ Acceptance:
 | Protocol grows ad hoc | incompatibility | versioned `HELLO`, explicit caps, reserved message range |
 | piCore persistence confusion | lost deploy changes | package as tcz + `/opt` config + filetool backup/onboot |
 | ARMv6/toolchain mismatch | binary won't run | keep `make zig` target pinned to `arm1176jzf_s` |
-| Backlight always on (BLK to 3.3 V) | wasted power when idle | `BOARD_PIN_BACKLIGHT=18` + `display_backlight_set()`; optional rewire to GPIO 18 (pin 12) |
+| Backlight always on (BLK to 3.3 V) | wasted power when idle | `BOARD_PIN_BACKLIGHT=13` + `display_backlight_set()`; optional rewire to GPIO 13 (pin 33) |
 | Panel sleep not used | panel power always on | `display_sleep()`/`display_wake()` (SLPIN/SLPOUT) and `display_set_power()` (DISPOFF/DISPON) implemented; wired into keepalive timeout fallback |
 
 ## Open questions
@@ -514,14 +527,15 @@ Resolved (documented above):
 
 The smallest useful vertical slice is:
 
-1. Refactor `main.c` into app manager + `temp` app (no behavior change); pace
-   the LVGL loop to ≥ 33 ms (`LV_DEF_REFR_PERIOD`).
+1. Refactor `main.c` into app manager + `sysmon` app (no behavior change); pace
+   the LVGL loop to ≥ 33 ms (`LV_DEF_REFR_PERIOD`). [done]
 2. Add TCP server with `SO_REUSEADDR`, `TCP_NODELAY`, `SIGPIPE` ignored, and
-   per-connection read timeout.
+   per-connection read timeout. [planned: Phase 2]
 3. Add two queues: non-dropping control queue + bounded latest-wins data queue;
-   use `lv_async_call()` as the network→LVGL wakeup.
+   use `lv_async_call()` as the network→LVGL wakeup. [planned: Phase 2]
 4. Implement `HELLO/HELLO_OK`, `SHOW/ACK|ERR`, `RELEASE/ACK`, `PING/PONG`.
-5. Add one more native app (`clock`) to prove switching.
+   [planned: Phase 2]
+5. Add one more native app (`clock`) to prove switching. [planned]
 
 This delivers remote screen ownership/control early, then `DATA` and the dynamic
 UI engine can be layered on without changing the core.
