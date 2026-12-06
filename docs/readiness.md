@@ -47,12 +47,6 @@ Phase 4 (keepalive/reliability), Phase 5 (protocol-driven UI engine), Phase 6
   usage, each on its own colored line; stats refresh every 5 seconds.
 - **`syscalendar` app** (`src/apps/app_calendar.c`): full-screen LVGL calendar
   showing the current month. No time display; purely a calendar view.
-- **Automatic app switching** (`src/app_mgr.c`, `include/sysdisp/app/app_mgr.h`):
-  opt-in mode that cycles through all registered apps in a loop with a
-  configurable interval (default 60 s). Disabled by default; enable at build
-  time with
-  `make EXTRA_CPPFLAGS="-DSYSDISP_AUTOSWITCH_INTERVAL_MS=60000"`. The timer
-  runs on the LVGL thread and wraps around to the first app after the last.
 - **Backlight hardware PWM** (`src/gpio.c`, `include/sysdisp/gpio.h`,
   `src/display.c`): PWM1 channel on GPIO 13 (board pin 33) driven via `/dev/mem`
   — no device-tree overlay or kernel module; zero CPU load for dimming.

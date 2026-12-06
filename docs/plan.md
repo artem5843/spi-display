@@ -367,18 +367,11 @@ Deliverables:
 - Define app lifecycle rules: create-on-switch (destroy the active app's UI
   and timers before creating the new app's UI). This is the low-memory
   default for the Pi B+ and keeps no dangling LVGL callbacks across switches.
-- Automatic app switching (`app_mgr_autoswitch_set`): opt-in mode that cycles
-  through all registered apps in a loop with a build-tunable interval
-  (`SYSDISP_AUTOSWITCH_INTERVAL_MS`, default 0 = off). Timer runs on the LVGL
-  thread and wraps around to the first app after the last.
-
 Acceptance:
 - Behavior identical to today (same sysmon screen, same dimming test).
 - `make` / `make check` build cleanly for all project sources.
 - Switching API exists internally (even if only one app registered).
 - App destroy releases timers/LVGL objects; no dangling callbacks.
-- Automatic switching is off by default; enabling it cycles through all
-  registered apps at the configured interval.
 
 ### Phase 2 — Network control (native mode)
 

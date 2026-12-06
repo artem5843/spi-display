@@ -172,7 +172,6 @@ Override them at build time without editing files:
 make EXTRA_CPPFLAGS="-DBOARD_PIN_DC=22 -DBOARD_PIN_RST=27"
 make EXTRA_CPPFLAGS="-DBOARD_SPI_SPEED_HZ=20000000u"
 make EXTRA_CPPFLAGS="-DBOARD_PIN_BACKLIGHT=0"
-make EXTRA_CPPFLAGS="-DSYSDISP_AUTOSWITCH_INTERVAL_MS=60000"
 ```
 
 | Macro                    | Default            | Meaning                              |
@@ -190,7 +189,6 @@ make EXTRA_CPPFLAGS="-DSYSDISP_AUTOSWITCH_INTERVAL_MS=60000"
 | `BOARD_DISPLAY_INVERT`   | `true`             | Send INVON during initialization     |
 | `BOARD_PIN_BACKLIGHT`    | `13u`              | Backlight GPIO (0 = disabled)        |
 | `BOARD_BACKLIGHT_ACTIVE_HIGH` | `true`       | Backlight on when GPIO is high       |
-| `SYSDISP_AUTOSWITCH_INTERVAL_MS` | `0` (off) | Auto-switch interval in ms (0 = off) |
 
 LVGL configuration is in [`lv_conf.h`](lv_conf.h) (project root). Notable
 settings: `LV_MEM_SIZE` is 128 KB, the color format is
