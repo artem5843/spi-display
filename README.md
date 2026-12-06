@@ -22,6 +22,8 @@ load, memory usage, and disk usage on the screen.
 - Display sleep/wake (SLPIN/SLPOUT) and blanking (DISPOFF/DISPON)
 - Cross-compilation from Arch Linux to Pi B+ / piCore with `zig cc`
 - Warning-clean C11 build with dependency tracking
+- TCP network control server (default port 7310): HELLO/SHOW/PING/RELEASE
+  protocol for remote screen switching from another device on the LAN
 
 ## Hardware
 
@@ -292,10 +294,52 @@ More details are in [docs/lvgl.md](docs/lvgl.md).
 The longer-term plan (multiple screens, remote control over TCP, power
 management, piCore packaging) is tracked in
 [docs/plan.md](docs/plan.md). It is implemented in phases; the current codebase
-is past Phase 0 and Phase 1 (display server core refactor).
+is past Phase 0, Phase 1 (display server core refactor) and Phase 2 (network
+control).
 
 See [docs/readiness.md](docs/readiness.md) for a short history of what is done,
 what is tested, and the current progress against the plan.
+
+## Network control (Phase 2)
+
+`sysdisp` runs a TCP control server on port `7310` (configurable at runtime).
+An external device on the same LAN can connect and select which native app is
+shown on the panel. The protocol is binary, little-endian, request/response:
+
+```
++---------+---------+---------+-------------------+
+| len u32 | type u16| seq u16 | payload (len - 8) |
++---------+---------+---------+-------------------+
+```
+
+Message types:
+
+| Type   | Value | Direction | Purpose                        |
+|--------|-------|-----------|--------------------------------|
+| HELLO  | 0x0001| C -> S    | Handshake (protocol version)   |
+| HELLO_OK| 0x0002| S -> C    | Accepted + display dimensions  |
+| SHOW   | 0x0010| C -> S    | Switch to native app id        |
+| ACK    | 0x0011| S -> C    | Request applied                |
+| ERR    | 0x0012| S -> C    | Request rejected               |
+| PING   | 0x0030| C -> S    | Keepalive                      |
+| PONG   | 0x0031| S -> C    | Keepalive reply                |
+| RELEASE| 0x0040| C -> S    | Give up control, show default  |
+
+`len` counts the whole frame including the `len` field itself, so the minimum
+valid frame has `len == 8`. `seq` is a client-chosen request id echoed in every
+reply. One active controller at a time; a second connection is answered with
+`ERR BUSY` and closed.
+
+### Manual test
+
+From another machine on the LAN (e.g. Arch Linux -> Raspberry Pi B+):
+
+```sh
+python3 tests/test_net_client.py <pi-ip> 7310
+```
+
+The test performs HELLO, SHOW to the `syscalendar` app, PING/PONG, SHOW to an
+unknown app (expects ERR), invalid-frame handling, and RELEASE.
 
 ## Troubleshooting
 

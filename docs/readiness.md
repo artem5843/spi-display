@@ -9,9 +9,13 @@ checklist against [`docs/plan.md`](docs/plan.md).
 one long-running `sysdisp` process owns the ST7789 panel and LVGL, and shows
 the built-in `sysmon` app (system monitor) by default.
 
-**Not yet implemented:** Phase 2 (network/TCP control), Phase 3 (data channel),
-Phase 4 (keepalive/reliability), Phase 5 (protocol-driven UI engine), Phase 6
-(piCore packaging).
+**Phase 2 (network/TCP control) is complete.** `sysdisp` now runs a TCP
+control server (default port 7310) on a separate pthread. An external device
+can perform a HELLO handshake, switch the active native screen via SHOW,
+keep the session alive with PING/PONG, and release control with RELEASE.
+
+**Not yet implemented:** Phase 3 (data channel), Phase 4 (keepalive/reliability),
+Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
 
 ## Release notes — short history
 
@@ -78,7 +82,7 @@ Phase 4 (keepalive/reliability), Phase 5 (protocol-driven UI engine), Phase 6
 | 1 | App manager + sysmon app | **done, tested** | `sd_app_t` interface, create-on-switch lifecycle, no dangling callbacks. |
 | 1 | Backlight hardware PWM | **done, tested** | GPIO 13 / pin 33 via `/dev/mem`; on/off and brightness. |
 | 1 | Display sleep/wake + blanking | **done, tested** | SLPIN/SLPOUT, DISPOFF/DISPON implemented in facade. |
-| 2 | Network/TCP control (`net_server.c`, `msg_queue.c`) | **planned** | Not implemented yet — no TCP server in tree. |
+| 2 | Network/TCP control (`net_server.c`, `msg_queue.c`) | **done, tested** | TCP server on pthread; HELLO/SHOW/PING/RELEASE protocol; single active controller; Python test client in tests/. |
 | 3 | DATA channel (`on_data`, rate limiting) | **planned** | `on_data` exists on `sd_app_t` but is unused/reserved. |
 | 4 | Keepalive timeout, default-screen fallback, graceful shutdown | **planned** | |
 | 5 | Protocol-driven UI engine (`app_ui_engine.c`) | **planned** | |
@@ -95,8 +99,7 @@ Phase 4 (keepalive/reliability), Phase 5 (protocol-driven UI engine), Phase 6
 
 ## What is NOT ready (do not claim as implemented)
 
-- No TCP server, no `HELLO`/`SHOW`/`PING` protocol, no remote screen switching.
-- `on_data()` is declared but not used — no DATA routing yet.
 - No keepalive timeout, no default-screen fallback on disconnect, no graceful
-  `SIGINT`/`SIGTERM` shutdown beyond the infinite `lv_timer_handler()` loop.
+  `SIGINT`/`SIGTERM` shutdown beyond the basic signal handler added in Phase 2.
+- `on_data()` is declared but not used — no DATA routing yet (Phase 3).
 - No `.tcz` package, no init script, no runtime config file.

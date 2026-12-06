@@ -50,7 +50,7 @@ planned (Phase 2):
 2. **App manager** — registry of screens, active-screen lifecycle, switching.
    [done]
 3. **Network service** — TCP server on a separate pthread; passes validated
-   messages to the LVGL thread through a queue. [planned: Phase 2]
+   messages to the LVGL thread through a queue. [done: Phase 2]
 
 Rationale: on a 512 MB Pi B+ this avoids duplicate LVGL heaps/frame buffers and
 framebuffer arbitration. It also keeps "add a screen" as a compile-time module
@@ -316,7 +316,7 @@ of Phase 2+ and not yet implemented.
 ```
 include/
   sysdisp/
-    net.h           # server start/stop, config [planned: Phase 2]
+    net.h           # server start/stop, config [done: Phase 2]
   app/
     app.h           # sd_app_t, registry API [done]
     app_mgr.h       # init/switch/dispatch [done]
@@ -325,8 +325,8 @@ src/
   lvgl_port.c       # LVGL init/flush/tick [done]
   display.c         # panel facade incl. backlight/sleep [done]
   app_mgr.c         # app registry + screen lifecycle [done]
-  net_server.c      # TCP accept/read/write, framing [planned: Phase 2]
-  msg_queue.c       # ring buffer for net->ui messages [planned: Phase 2]
+  net_server.c      # TCP accept/read/write, framing [done: Phase 2]
+  msg_queue.c       # ring buffer for net->ui messages [done: Phase 2]
   apps/
     app_sysmon.c    # system metrics screen (cpu, memory, disk space) [done]
     app_calendar.c  # full-screen LVGL calendar [done]
@@ -373,7 +373,7 @@ Acceptance:
 - Switching API exists internally (even if only one app registered).
 - App destroy releases timers/LVGL objects; no dangling callbacks.
 
-### Phase 2 — Network control (native mode)
+### Phase 2 — Network control (native mode) [done]
 
 Deliverables:
 - `net_server` pthread: bind/listen/accept, read frames, write replies, handle
@@ -384,7 +384,7 @@ Deliverables:
 - Main loop drains queue and applies control messages.
 - Manual test via small Python script (request/response).
 
-Acceptance (planned: Phase 2):
+Acceptance (Phase 2):
 - Can switch from the default sysmon screen to another registered native screen
   over TCP and receive a reply.
 - Invalid frame does not crash server; server returns `ERR` or closes cleanly.
