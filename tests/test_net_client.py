@@ -183,6 +183,12 @@ def main():
         if not check(cond, msg):
             failures += 1
 
+    # Delay between commands so the display change is visible on the panel.
+    DELAY = 2.0
+
+    def pause():
+        time.sleep(DELAY)
+
     # ---- Test 1: HELLO handshake ----
     print(f"== Connecting to {host}:{port} ==")
     client = NetClient(host, port)
@@ -195,32 +201,43 @@ def main():
         failures += 1
         client.close()
         sys.exit(1)
+    pause()
 
     # ---- Test 2: SHOW syscalendar -> ACK ----
     expect(client.show("syscalendar"), "SHOW syscalendar -> ACK")
+    pause()
 
     # ---- Test 3: PING -> PONG ----
     expect(client.ping(), "PING -> PONG with matching seq")
+    pause()
 
     # ---- Test 4: SHOW unknown app -> ERR ----
     expect(not client.show("no-such-app"), "SHOW unknown app -> ERR")
+    pause()
 
     # ---- Test 5: invalid frame (bad len) ----
+    # The server replies ERR and then closes the connection on an invalid
+    # frame header, so we always reconnect afterwards.
     print("-- sending frame with len < header size --")
     client.send_bad_len_frame()
-    # Server may close the connection or reply ERR. Try to read a reply.
-    reply = client.try_recv()
-    if reply is None:
-        print("[INFO] server closed connection after bad frame (acceptable)")
-        client.close()
-        client = NetClient(host, port)
-        client.hello()
-    else:
+    try:
+        reply = client.try_recv()
+    except (ConnectionResetError, BrokenPipeError, ProtocolError):
+        reply = None
+    if reply is not None:
         mtype, seq, payload = reply
         expect(mtype == MSG_ERR, f"bad frame -> ERR (got 0x{mtype:04x})")
+    else:
+        print("[INFO] server closed connection after bad frame (acceptable)")
+    # Always reconnect: the server closed this connection.
+    client.close()
+    client = NetClient(host, port)
+    client.hello()
+    pause()
 
     # ---- Test 6: RELEASE -> ACK ----
     expect(client.release(), "RELEASE -> ACK (back to default app)")
+    pause()
 
     client.close()
 
@@ -228,6 +245,7 @@ def main():
     print("== Testing single-active-controller policy ==")
     c1 = NetClient(host, port)
     c1.hello()
+    pause()
     c2 = NetClient(host, port)
     c2.hello()
     # The second client's HELLO should be accepted (connection allowed),
@@ -238,8 +256,10 @@ def main():
     # send SHOW on c2; expect BUSY or ERR.
     busy = not c2.show("syscalendar")
     expect(busy, "second connection SHOW -> ERR/BUSY")
+    pause()
     c2.close()
     c1.release()
+    pause()
     c1.close()
 
     print()

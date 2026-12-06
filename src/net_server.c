@@ -246,7 +246,9 @@ static void net_async_wake(void *user_data)
  * processed the message and filled in the reply result.
  *
  * @param item  Control message to enqueue (type, app_id, seq, client_fd).
- * @return 0 if the message was applied, -1 on timeout or queue failure.
+ * @return 0 if the message was processed by the LVGL thread (the actual
+ *         application result is in g_reply_result/g_reply_err_msg), -1 only
+ *         if it could not be processed at all (queue full or timeout).
  */
 static int net_ctrl_apply(const msg_queue_item_t *item)
 {
@@ -289,10 +291,9 @@ static int net_ctrl_apply(const msg_queue_item_t *item)
       return -1;
     }
   }
-  int result = g_reply_result;
   pthread_mutex_unlock(&g_reply_lock);
 
-  return result;
+  return 0;
 }
 
 /*--------------------------------------------------------------
@@ -408,6 +409,19 @@ static int net_handle_show(int fd, uint16_t seq, const uint8_t *payload,
 
   if (net_ctrl_apply(&item) != 0) {
     net_send_err(fd, seq, "SHOW: server busy or timeout");
+    return 0;
+  }
+
+  /* Check the actual application result from the LVGL thread. */
+  pthread_mutex_lock(&g_reply_lock);
+  int show_result = g_reply_result;
+  const char *show_err = g_reply_err_msg[0] != '\0'
+                             ? g_reply_err_msg
+                             : "SHOW failed";
+  pthread_mutex_unlock(&g_reply_lock);
+
+  if (show_result != 0) {
+    net_send_err(fd, seq, show_err);
     return 0;
   }
 

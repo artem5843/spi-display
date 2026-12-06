@@ -5,14 +5,10 @@ checklist against [`docs/plan.md`](docs/plan.md).
 
 ## Current status
 
-**Phase 0 and Phase 1 are complete.** The project is a working display server:
-one long-running `sysdisp` process owns the ST7789 panel and LVGL, and shows
-the built-in `sysmon` app (system monitor) by default.
-
-**Phase 2 (network/TCP control) is complete.** `sysdisp` now runs a TCP
-control server (default port 7310) on a separate pthread. An external device
-can perform a HELLO handshake, switch the active native screen via SHOW,
-keep the session alive with PING/PONG, and release control with RELEASE.
+**Phase 0, Phase 1 and Phase 2 are complete.** The project is a working display
+server: one long-running `sysdisp` process owns the ST7789 panel and LVGL,
+shows the built-in `sysmon` app by default, and exposes a TCP control server
+(default port 7310) for remote screen switching from another device on the LAN.
 
 **Not yet implemented:** Phase 3 (data channel), Phase 4 (keepalive/reliability),
 Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
@@ -61,6 +57,27 @@ Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
 - `main.c` reduced to a thin entry point: `display_init()` →
   `lvgl_port_init()` → `app_mgr_init()` → show default app (`sysmon`) → LVGL
   timer loop paced at 33 ms (`LV_DEF_REFR_PERIOD`).
+
+### ✅ Phase 2 — Network control
+
+- **Network service** (`src/net_server.c`, `include/sysdisp/net.h`,
+  `src/msg_queue.c`, `include/sysdisp/msg_queue.h`): TCP control server running
+  on a separate pthread; one active controller at a time; additional
+  connections are answered `ERR BUSY` and closed. Binary, little-endian,
+  request/response framing over one TCP connection:
+  `HELLO/HELLO_OK`, `SHOW/ACK|ERR`, `PING/PONG`, `RELEASE/ACK`. Socket options
+  `SO_REUSEADDR`, `TCP_NODELAY`, `SIGPIPE` ignored via `MSG_NOSIGNAL`;
+  per-connection read timeout so a stalled client cannot block the accept loop.
+- **Message queue** (`src/msg_queue.c`): bounded ring buffer for net→LVGL
+  control messages; non-dropping control queue (blocks when full so control
+  messages are never silently lost); `lv_async_call()` wakes the LVGL thread
+  so all LVGL calls happen on the LVGL thread, never the network thread.
+- **`main.c`**: starts the network server, drains net→LVGL control messages in
+  the LVGL loop, and handles `SIGINT`/`SIGTERM` for orderly shutdown.
+- **Manual test** (`tests/test_net_client.py`): Python request/response test
+  client that performs HELLO handshake, SHOW to a registered app, PING/PONG,
+  SHOW to an unknown app (expects `ERR`), invalid-frame handling, RELEASE, and
+  the single-active-controller (BUSY) policy.
 
 ### ✅ Post-Phase-1 polish
 
