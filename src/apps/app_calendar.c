@@ -33,6 +33,18 @@ static void create_calendar_screen(lv_obj_t *parent)
   lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, LV_PART_MAIN);
 
   g_calendar = lv_calendar_create(parent);
+
+  /* Style */
+  lv_obj_set_style_bg_color(g_calendar, lv_color_hex(0x1E1E1E), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(g_calendar, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(g_calendar, LV_OPA_TRANSP, LV_PART_ITEMS);
+  lv_obj_set_style_border_width(g_calendar, 1, LV_PART_ITEMS);
+  lv_obj_set_style_border_color(g_calendar, lv_color_hex(0x444444), LV_PART_ITEMS);
+  lv_obj_t * btnm = lv_calendar_get_btnmatrix(g_calendar);
+  lv_obj_set_style_text_color(btnm, lv_color_white(), LV_PART_ITEMS);
+  lv_obj_set_style_text_color(btnm, lv_color_hex(0xAAAAAA), LV_PART_ITEMS | LV_STATE_DISABLED);
+  lv_obj_set_style_text_color(btnm, lv_color_white(), LV_PART_ITEMS | LV_STATE_CHECKED);
+
   lv_obj_set_size(g_calendar, lv_obj_get_width(parent),
                   lv_obj_get_height(parent));
   lv_obj_center(g_calendar);
