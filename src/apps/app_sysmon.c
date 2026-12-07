@@ -54,13 +54,10 @@
 /** @brief Background color (same dark for all lines). */
 #define COLOR_BG 0x102030u
 
-LV_IMAGE_DECLARE(icon_calendar);
-
 /** @brief Label objects for each stat line. */
 static lv_obj_t *g_icon_label;
 static lv_obj_t *g_desc_label;
 static lv_obj_t *g_value_label;
-static lv_obj_t *g_calendar_img;
 static lv_obj_t *g_calendar_day_label;
 static lv_obj_t *g_calendar_month_label;
 static lv_obj_t *g_calendar_weekday_label;
@@ -243,14 +240,11 @@ static int read_disk_gb(uint64_t *used_tenths, uint64_t *total_tenths)
  * @param y        Vertical offset from the top, in pixels.
  */
 static void create_label(lv_obj_t *parent, lv_obj_t **out, const char *text,
-                         uint32_t color, uint16_t x, uint16_t y)
+                         uint32_t color, uint16_t y)
 {
   lv_obj_t *label = lv_label_create(parent);
   lv_label_set_text(label, text);
-  lv_obj_set_style_text_font(label, &lv_font_montserrat_36, LV_PART_MAIN);
   lv_obj_set_style_text_color(label, lv_color_hex(color), LV_PART_MAIN);
-  lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
-  lv_obj_set_pos(label, x, y);
   lv_obj_align(label, LV_ALIGN_TOP_MID, 0, y);
   *out = label;
 }
@@ -272,7 +266,6 @@ static void update_stats(lv_timer_t *timer)
     lv_obj_set_hidden(g_desc_label, false);
     lv_obj_set_hidden(g_icon_label, false);
     lv_obj_set_hidden(g_value_label, false);
-    lv_obj_set_hidden(g_calendar_img, true);
     lv_obj_set_hidden(g_calendar_day_label, true);
     lv_obj_set_hidden(g_calendar_weekday_label, true);
     lv_obj_set_hidden(g_calendar_month_label, true);
@@ -342,7 +335,6 @@ static void update_stats(lv_timer_t *timer)
     }
     /* --- Calendar Date --- */
     case 5: {
-      lv_obj_set_hidden(g_calendar_img, false);
       lv_obj_set_hidden(g_calendar_day_label, false);
       lv_obj_set_hidden(g_calendar_weekday_label, false);
       lv_obj_set_hidden(g_calendar_month_label, false);
@@ -404,9 +396,9 @@ static void update_stats(lv_timer_t *timer)
 
         uint32_t wday = (uint32_t) tm->tm_wday;
         if (wday == 0 || wday == 6) {
-          lv_obj_set_style_text_color(g_calendar_day_label, lv_color_hex(0xFF0000u), LV_PART_MAIN);
+          lv_obj_set_style_text_color(g_calendar_day_label, lv_color_hex(0xFF5A5Au), LV_PART_MAIN);
         } else {
-          lv_obj_set_style_text_color(g_calendar_day_label, lv_color_hex(COLOR_BLACK), LV_PART_MAIN);
+          lv_obj_set_style_text_color(g_calendar_day_label, lv_color_hex(0xC8D4E0u), LV_PART_MAIN);
         }
         switch (wday) {
           case 0:
@@ -459,24 +451,21 @@ static void create_sysmon_screen(lv_obj_t *parent)
   lv_obj_set_style_bg_color(parent, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, LV_PART_MAIN);
 
-  create_label(parent, &g_desc_label, "-----", COLOR_FG, 0, 20);
-
-  create_label(parent, &g_icon_label, LV_SYMBOL_SETTINGS, COLOR_FG, 0, 80);
+  create_label(parent, &g_desc_label, "-----", COLOR_FG, 33);
+  lv_obj_set_style_text_font(g_desc_label, &lv_font_montserrat_32, LV_PART_MAIN);
+  create_label(parent, &g_icon_label, LV_SYMBOL_SETTINGS, COLOR_FG, 96);
   lv_obj_set_style_text_font(g_icon_label, &lv_font_montserrat_48, LV_PART_MAIN);
+  create_label(parent, &g_value_label, "-----", COLOR_FG, 175);
+  lv_obj_set_style_text_font(g_value_label, &lv_font_montserrat_32, LV_PART_MAIN);
 
-  create_label(parent, &g_value_label, "-----", COLOR_FG, 0, 150);
-
-  g_calendar_img = lv_image_create(parent);
-  lv_image_set_src(g_calendar_img, &icon_calendar);
-  lv_obj_set_hidden(g_calendar_img, true);
-  create_label(parent, &g_calendar_weekday_label, "-----", COLOR_BLACK, 0, 70);
-  lv_obj_set_style_text_font(g_calendar_weekday_label, &lv_font_montserrat_18, LV_PART_MAIN);
+  create_label(parent, &g_calendar_weekday_label, "-----", COLOR_FG, 33);
+  lv_obj_set_style_text_font(g_calendar_weekday_label, &lv_font_montserrat_32, LV_PART_MAIN);
   lv_obj_set_hidden(g_calendar_weekday_label, true);
-  create_label(parent, &g_calendar_day_label, "--", COLOR_BLACK, 0, 95);
+  create_label(parent, &g_calendar_day_label, "--", COLOR_FG, 96);
   lv_obj_set_style_text_font(g_calendar_day_label, &lv_font_montserrat_48, LV_PART_MAIN);
   lv_obj_set_hidden(g_calendar_day_label, true);
-  create_label(parent, &g_calendar_month_label, "-----", COLOR_YELLOW, 0, 165);
-  lv_obj_set_style_text_font(g_calendar_month_label, &lv_font_montserrat_20, LV_PART_MAIN);
+  create_label(parent, &g_calendar_month_label, "-----", COLOR_FG, 175);
+  lv_obj_set_style_text_font(g_calendar_month_label, &lv_font_montserrat_32, LV_PART_MAIN);
   lv_obj_set_hidden(g_calendar_month_label, true);
 
   /* Fixed backlight brightness (net control will override this later). */
@@ -504,6 +493,9 @@ static void destroy_sysmon(void)
   }
   g_icon_label = NULL;
   g_value_label = NULL;
+  g_calendar_day_label = NULL;
+  g_calendar_month_label = NULL;
+  g_calendar_weekday_label = NULL;
   g_cpu_initialized = 0;
   g_cpu_prev_total = 0u;
   g_cpu_prev_idle = 0u;

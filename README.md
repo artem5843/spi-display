@@ -287,6 +287,19 @@ Current LVGL setup:
 Because LVGL provides RGB565 bytes already in panel order (`RGB565_SWAPPED`),
 the ST7789 bitmap path streams bytes without an extra per-pixel swap.
 
+### Images
+
+To convert a PNG into a C array with an `lv_image_dsc_t` for LVGL, use the
+`lvgl/scripts/LVGLImage.py` script from the LVGL submodule:
+
+```sh
+python3 LVGLImage.py --ofmt C --cf RGB565_SWAPPED --name calendar calendar.png
+```
+
+This produces `*.c` containing the image pixel array
+and a struct `lv_image_dsc_t`, matching the project's
+`LV_COLOR_FORMAT_RGB565_SWAPPED` color format.
+
 More details are in [docs/lvgl.md](docs/lvgl.md).
 
 ## Roadmap
