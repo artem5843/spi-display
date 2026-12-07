@@ -44,7 +44,8 @@ Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
   `init`/`show`/`get_active`/`dispatch_data`/`shutdown`.
 - **`sysmon` app** (`src/apps/app_sysmon.c`, renamed from `app_temp`): system
   monitor screen showing CPU temperature, CPU load, memory usage, and disk
-  usage, each on its own colored line; stats refresh every 5 seconds.
+  usage, each on its own colored line, plus a calendar date page; stats
+  refresh every 10 seconds and cycle through the 5 pages.
 - **`syscalendar` app** (`src/apps/app_calendar.c`): full-screen LVGL calendar
   showing the current month. No time display; purely a calendar view.
 - **Backlight hardware PWM** (`src/gpio.c`, `include/sysdisp/gpio.h`,
@@ -108,7 +109,8 @@ Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
 ## What "done" means here
 
 - Code compiles cleanly with `make` and `make check` (`-Werror`).
-- The default `sysmon` app runs and refreshes stats every 5 s.
+- The default `sysmon` app runs and refreshes stats every 10 s, cycling
+  through 5 pages (CPU temp, CPU load, MEM, DISK, calendar date).
 - Backlight PWM and display sleep/wake/blanking compile and link (they are
   exercised at runtime on the target Pi; no host CI runs them).
 - App switch destroy/create releases LVGL timers and objects so no dangling

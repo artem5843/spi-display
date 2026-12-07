@@ -163,7 +163,8 @@ sudo ./build/zig/sysdisp
 ```
 
 The app shows the **System Monitor** screen (`sysmon` app) with CPU
-temperature, CPU load, memory usage, and disk usage, refreshed every 5 seconds.
+temperature, CPU load, memory usage, and disk usage (plus a calendar date
+page), refreshed every 10 seconds and cycled through the 5 pages.
 
 ## Configuration
 

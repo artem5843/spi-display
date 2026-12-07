@@ -66,7 +66,7 @@ Relevant settings (see `lv_conf.h`):
 - `LV_USE_STDLIB_MALLOC LV_STDLIB_BUILTIN` (with `LV_MEM_SIZE (128 * 1024U)`)
 - `LV_USE_OS LV_OS_NONE`
 - `LV_DEF_REFR_PERIOD 33` ms
-- Montserrat fonts enabled as needed by UI (`montserrat_14` default, `montserrat_48` enabled for temperature value)
+- Montserrat fonts enabled as needed by UI (`montserrat_14` default; `montserrat_32` and `montserrat_48` enabled for the sysmon app labels and values)
 
 No OS integration is used; the app runs a simple polling loop.
 
@@ -136,18 +136,29 @@ while (1) {
 `main.c` also uses an LVGL timer (`lv_timer_create`) to refresh the CPU
 temperature label periodically.
 
-## Application screen (current UI)
+## Application screens (current UI)
 
-`src/main.c` currently shows a simple CPU temperature screen:
-- dark background
-- "CPU temperature" title
-- large value label (Montserrat 48)
-- reads `/sys/class/thermal/thermal_zone0/temp` (millidegrees C)
-- formats text as integer tenths (no floating-point formatting)
-- shows `N/A` if the temperature file cannot be read
+Screen logic lives in app modules under `src/apps/`, not in `main.c`. The
+default app is `sysmon` (`src/apps/app_sysmon.c`):
 
-The value label is updated by a specific static pointer (`g_temp_value_label`)
-from the LVGL timer callback.
+- dark background (`COLOR_BG`)
+- cycles through 5 pages every 10 s: CPU temperature, CPU load, memory
+  usage, disk usage, and current calendar date
+- each stat on its own line with a label, icon symbol, and value
+- calendar date shows day + month + weekday (weekend day highlighted in red)
+- reads `/sys/class/thermal/thermal_zone0/temp`, `/proc/stat`, `/proc/meminfo`,
+  and `statvfs(DISK_PATH)`
+- shows `-----` if a value cannot be read
+- backlight set to `DEFAULT_BACKLIGHT_BRIGHTNESS` (30%) on create
+
+A second app, `syscalendar` (`src/apps/app_calendar.c`), shows a full-screen
+LVGL calendar widget for the current month.
+
+Fonts used: `lv_font_montserrat_32` for labels/month/weekday,
+`lv_font_montserrat_48` for icon/day values. Both are enabled in `lv_conf.h`.
+
+The value labels are updated by an LVGL timer (`update_stats`) created in
+`create_sysmon_screen()` and deleted in `destroy_sysmon()` on app switch.
 
 ## Files to look at
 

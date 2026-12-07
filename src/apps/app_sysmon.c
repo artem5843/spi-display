@@ -33,10 +33,11 @@
 /** @brief Disk mount point to check for usage. */
 #define DISK_PATH "/mnt/mmcblk0p2"
 
-/** @brief Stats refresh period in milliseconds. */
+/** @brief Stats refresh period in milliseconds (10 s per page). */
 #define STATS_UPDATE_PERIOD_MS 10000u
 
-/** @brief Stats refresh period in milliseconds. */
+/** @brief Number of pages in the display cycle:
+ *         1 = CPU temp, 2 = CPU load, 3 = MEM, 4 = DISK, 5 = calendar date. */
 #define STATS_PARAMETERS_CNT 5u
 
 /** @brief Default backlight brightness in percent (0 = off, 100 = full). */
@@ -239,6 +240,9 @@ static int read_disk_gb(uint64_t *used_tenths, uint64_t *total_tenths)
  * @param color    Foreground color (RGB565 hex).
  * @param y        Vertical offset from the top, in pixels.
  */
+/* Font is not a parameter here because each stat line uses a different size
+ * (32 for descriptors/month, 48 for icons/day). The caller sets the font
+ * after create_label() returns. */
 static void create_label(lv_obj_t *parent, lv_obj_t **out, const char *text,
                          uint32_t color, uint16_t y)
 {
@@ -474,7 +478,9 @@ static void create_sysmon_screen(lv_obj_t *parent)
             DEFAULT_BACKLIGHT_BRIGHTNESS);
   }
 
-  /* Initial update, then periodic refresh every 5 seconds. */
+  /* Show the first page immediately (so the screen is not blank until the
+   * first timer fires), then refresh periodically. The timer is deleted in
+   * destroy_sysmon() when the app is switched away. */
   update_stats(NULL);
   g_stats_timer = lv_timer_create(update_stats, STATS_UPDATE_PERIOD_MS, NULL);
 }
