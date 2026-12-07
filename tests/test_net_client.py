@@ -37,7 +37,7 @@ import struct
 import sys
 import time
 
-DEFAULT_HOST = "127.0.0.1"
+DEFAULT_HOST = "10.10.0.2"
 DEFAULT_PORT = 7310
 
 # Message types (little-endian u16 on the wire)
