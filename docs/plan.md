@@ -341,7 +341,7 @@ The exact filenames can change; the boundary matters more than names.
 
 ## Step-by-step plan
 
-### Phase 0 — Baseline / guardrails (done)
+### ✅ Phase 0 — Baseline / guardrails
 
 Deliverables:
 - Record current behavior as baseline (`build/zig/sysdisp`, sysmon screen works).
@@ -356,7 +356,7 @@ Acceptance:
 - Dimming test timer starts after 5 s, steps down by 10% every 1 s,
   reaches 10% and stops.
 
-### Phase 1 — Refactor into display server core (done)
+### ✅ Phase 1 — Refactor into display server core
 
 Deliverables:
 - Extract screen creation from `main.c` into `apps/app_sysmon.c`
@@ -375,7 +375,7 @@ Acceptance:
 - Switching API exists internally (even if only one app registered).
 - App destroy releases timers/LVGL objects; no dangling callbacks.
 
-### Phase 2 — Network control (native mode) [done]
+### ✅ Phase 2 — Network control (native mode)
 
 Deliverables:
 - `net_server` pthread: bind/listen/accept, read frames, write replies, handle

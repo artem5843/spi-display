@@ -59,6 +59,18 @@ Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
   `lvgl_port_init()` → `app_mgr_init()` → show default app (`sysmon`) → LVGL
   timer loop paced at 33 ms (`LV_DEF_REFR_PERIOD`).
 
+### ✅ Post-Phase-1 polish
+
+- Removed unneeded log spam (`140a3f9`).
+- Show all digits for temperature (`d10b8c5`); styled CPU label (`7e76c13`).
+- Fixed PWM clock-manager control and mark:space mode (`67585d1`, `bbcb915`).
+- Use `/dev/mem` for PWM I/O (`d98f9e1`); fixed PWM init ordering (`16738a2`).
+- Backlight dimming test (`2285ced`).
+- AGENTS.md coding guidelines added (`d9e3411`).
+- Plan renamed `docs/implementation-plan.md` → `docs/plan.md` and updated
+  (`10a370a`, `d1f30e7`).
+- README updated to match the current codebase (`3916193`).
+
 ### ✅ Phase 2 — Network control
 
 - **Network service** (`src/net_server.c`, `include/sysdisp/net.h`,
@@ -79,18 +91,6 @@ Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
   client that performs HELLO handshake, SHOW to a registered app, PING/PONG,
   SHOW to an unknown app (expects `ERR`), invalid-frame handling, RELEASE, and
   the single-active-controller (BUSY) policy.
-
-### ✅ Post-Phase-1 polish
-
-- Removed unneeded log spam (`140a3f9`).
-- Show all digits for temperature (`d10b8c5`); styled CPU label (`7e76c13`).
-- Fixed PWM clock-manager control and mark:space mode (`67585d1`, `bbcb915`).
-- Use `/dev/mem` for PWM I/O (`d98f9e1`); fixed PWM init ordering (`16738a2`).
-- Backlight dimming test (`2285ced`).
-- AGENTS.md coding guidelines added (`d9e3411`).
-- Plan renamed `docs/implementation-plan.md` → `docs/plan.md` and updated
-  (`10a370a`, `d1f30e7`).
-- README updated to match the current codebase (`3916193`).
 
 ## Progress against `docs/plan.md`
 
