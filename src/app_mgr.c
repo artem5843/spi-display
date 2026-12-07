@@ -14,6 +14,7 @@
 
 extern const sd_app_t app_sysmon;
 extern const sd_app_t app_calendar;
+extern const sd_app_t app_space;
 
 /** @brief Maximum number of registered apps. */
 #define APP_MGR_MAX_APPS 8u
@@ -52,6 +53,9 @@ int app_mgr_init(void)
   }
   if (g_app_count < APP_MGR_MAX_APPS) {
     g_apps[g_app_count++] = &app_calendar;
+  }
+  if (g_app_count < APP_MGR_MAX_APPS) {
+    g_apps[g_app_count++] = &app_space;
   }
 
   SD_LOGI("app manager initialized with %u app(s)",

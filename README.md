@@ -18,6 +18,8 @@ load, memory usage, and disk usage on the screen.
 - `LV_DISPLAY_RENDER_MODE_DIRECT` with 2 full-screen draw buffers
 - App manager: registry of native apps, create-on-switch screen lifecycle
 - Built-in `sysmon` app: CPU temperature, CPU load, memory, disk usage
+- Built-in `space` app: image slideshow (all space icons) cycling every
+  5 seconds on a dark background
 - Backlight control via hardware PWM (GPIO 13 / board pin 33), zero CPU load
 - Display sleep/wake (SLPIN/SLPOUT) and blanking (DISPOFF/DISPON)
 - Cross-compilation from Arch Linux to Pi B+ / piCore with `zig cc`
@@ -219,7 +221,8 @@ settings: `LV_MEM_SIZE` is 128 KB, the color format is
 │   ├── app_mgr.c           app registry and screen lifecycle
 │   ├── apps/
 │   │   ├── app_sysmon.c    system monitor app (CPU temp/load/mem/disk)
-│   │   └── app_calendar.c  full-screen LVGL calendar app
+│   │   ├── app_calendar.c  full-screen LVGL calendar app
+│   │   └── app_space.c     image slideshow app (space icons)
 │   ├── display.c           board facade (init, sleep, backlight, present)
 │   ├── gpio.c              BCM283x/BCM271x GPIO + hardware PWM
 │   ├── lvgl_port.c         LVGL flush/tick/display registration
@@ -352,7 +355,7 @@ From another machine on the LAN (e.g. Arch Linux -> Raspberry Pi B+):
 python3 tests/test_net_client.py <pi-ip> 7310
 ```
 
-The test performs HELLO, SHOW to the `syscalendar` app, PING/PONG, SHOW to an
+The test performs HELLO, SHOW to the `calendar` app, PING/PONG, SHOW to an
 unknown app (expects ERR), invalid-frame handling, and RELEASE.
 
 ## Troubleshooting

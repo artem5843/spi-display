@@ -21,8 +21,11 @@
 #include "sysdisp/log.h"
 #include "sysdisp/net.h"
 
+/** @brief Default backlight brightness in percent (0 = off, 100 = full). */
+#define DEFAULT_BACKLIGHT_BRIGHTNESS 20u
+
 /** @brief Default app id shown on startup and after RELEASE/timeout. */
-#define DEFAULT_APP_ID "sysmon"
+#define DEFAULT_APP_ID "space"
 
 /** @brief Termination flag set by the SIGINT/SIGTERM handler. */
 static volatile sig_atomic_t g_terminate = 0;
@@ -73,6 +76,13 @@ int main(void)
   if (display_init() != 0) {
     return EXIT_FAILURE;
   }
+
+  if (display_backlight_set_brightness(DEFAULT_BACKLIGHT_BRIGHTNESS) != 0) {
+    SD_LOGW("cannot set default backlight brightness to %u%%",
+            DEFAULT_BACKLIGHT_BRIGHTNESS);
+  }
+  SD_LOGI("birghtness set to %u %%", DEFAULT_BACKLIGHT_BRIGHTNESS);
+
   if (lvgl_port_init() != 0) {
     SD_LOGE("lvgl port init failed");
     display_shutdown();

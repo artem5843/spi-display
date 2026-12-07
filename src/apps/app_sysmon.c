@@ -39,9 +39,6 @@
  * 1 = CPU temp, 2 = MEM, 3 = DISK, 4 = calendar date. */
 #define STATS_PARAMETERS_CNT 4u
 
-/** @brief Default backlight brightness in percent (0 = off, 100 = full). */
-#define DEFAULT_BACKLIGHT_BRIGHTNESS 20u
-
 /** @brief Foreground color white soft */
 #define COLOR_FG 0xE6EDF3u
 
@@ -372,12 +369,6 @@ static void create_sysmon_screen(lv_obj_t *parent)
   lv_obj_set_style_text_font(g_sysmon_line_02, &lv_font_montserrat_48, LV_PART_MAIN);
   create_label(parent, &g_sysmon_line_03, "-----", COLOR_FG, 175);
   lv_obj_set_style_text_font(g_sysmon_line_03, &lv_font_montserrat_32, LV_PART_MAIN);
-
-  /* Fixed backlight brightness (net control will override this later). */
-  if (display_backlight_set_brightness(DEFAULT_BACKLIGHT_BRIGHTNESS) != 0) {
-    SD_LOGW("cannot set default backlight brightness to %u%%",
-            DEFAULT_BACKLIGHT_BRIGHTNESS);
-  }
 
   /* Show the first page immediately (so the screen is not blank until the
    * first timer fires), then refresh periodically. The timer is deleted in

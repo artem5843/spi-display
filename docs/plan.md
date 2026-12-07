@@ -332,6 +332,7 @@ src/
   apps/
     app_sysmon.c    # system metrics screen (cpu, memory, disk space) [done]
     app_calendar.c  # full-screen LVGL calendar [done]
+    app_space.c     # image slideshow (space images) [done]
     app_ui_engine.c # protocol-driven renderer [planned: Phase 5]
 docs/
   plan.md           # this document [done]

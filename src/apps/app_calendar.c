@@ -88,7 +88,7 @@ static void on_calendar_data(const uint8_t *payload, size_t len)
 }
 
 const sd_app_t app_calendar = {
-  .id = "syscalendar",
+  .id = "calendar",
   .name = "Calendar",
   .create = create_calendar_screen,
   .destroy = destroy_calendar,

@@ -46,8 +46,14 @@ Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
   monitor screen showing CPU temperature, CPU load, memory usage, and disk
   usage, each on its own colored line, plus a calendar date page; stats
   refresh every 10 seconds and cycle through the 5 pages.
-- **`syscalendar` app** (`src/apps/app_calendar.c`): full-screen LVGL calendar
+- **`calendar` app** (`src/apps/app_calendar.c`): full-screen LVGL calendar
   showing the current month. No time display; purely a calendar view.
+- **`space` app** (`src/apps/app_space.c`): image slideshow on a dark
+  background. Shows a centered image and cycles through all 15 planet/space
+  images (mercury, sun, mars, earth, asteroid, jupiter, venus, supernova,
+  neptune, blackhole, thanatos, pluto, saturn, uranus, moon) every
+  5 seconds using the `lv_image_dsc_t` descriptors from `src/icons/`.
+  Registered as `space` for remote `SHOW` switching.
 - **Backlight hardware PWM** (`src/gpio.c`, `include/sysdisp/gpio.h`,
   `src/display.c`): PWM1 channel on GPIO 13 (board pin 33) driven via `/dev/mem`
   — no device-tree overlay or kernel module; zero CPU load for dimming.
@@ -98,6 +104,7 @@ Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
 |-------|-------|--------|-------|
 | 0 | Baseline / guardrails | **done, tested** | Clean `make`/`make zig` builds; sysmon screen runs. |
 | 1 | App manager + sysmon app | **done, tested** | `sd_app_t` interface, create-on-switch lifecycle, no dangling callbacks. |
+| 1 | Image slideshow app (`space`) | **done** | `app_space.c`, cycles 15 space images every 5 s on dark background. |
 | 1 | Backlight hardware PWM | **done, tested** | GPIO 13 / pin 33 via `/dev/mem`; on/off and brightness. |
 | 1 | Display sleep/wake + blanking | **done, tested** | SLPIN/SLPOUT, DISPOFF/DISPON implemented in facade. |
 | 2 | Network/TCP control (`net_server.c`, `msg_queue.c`) | **done, tested** | TCP server on pthread; HELLO/SHOW/PING/RELEASE protocol; single active controller; Python test client in tests/. |

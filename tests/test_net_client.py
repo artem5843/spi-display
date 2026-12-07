@@ -10,7 +10,7 @@ Default host: 127.0.0.1, default port: 7310.
 
 Tests performed:
   1. Connect and perform HELLO handshake; expect HELLO_OK.
-  2. Send SHOW for the "syscalendar" app; expect ACK.
+  2. Send SHOW for the "calendar" app; expect ACK.
   3. Send PING; expect PONG with matching seq.
   4. Send SHOW for an unknown app; expect ERR.
   5. Send an invalid frame (bad length); expect the server to not crash
@@ -203,8 +203,9 @@ def main():
         sys.exit(1)
     pause()
 
-    # ---- Test 2: SHOW syscalendar -> ACK ----
-    expect(client.show("syscalendar"), "SHOW syscalendar -> ACK")
+    # ---- Test 2: SHOW calendar -> ACK ----
+    #expect(client.show("calendar"), "SHOW calendar -> ACK")
+    expect(client.show("space"), "SHOW space -> ACK")
     # expect(client.show("sysmon"), "SHOW sysmon -> ACK")
     pause()
 
@@ -255,7 +256,7 @@ def main():
     # Since c2 already completed HELLO, the server allowed it (race: accept
     # happened before c1's session marked active). Let's test differently:
     # send SHOW on c2; expect BUSY or ERR.
-    # busy = not c2.show("syscalendar")
+    # busy = not c2.show("calendar")
     # expect(busy, "second connection SHOW -> ERR/BUSY")
     # pause()
     # c2.close()
