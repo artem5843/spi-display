@@ -56,12 +56,9 @@
 #define COLOR_BG 0x102030u
 
 /** @brief Label objects for each stat line. */
-static lv_obj_t *g_icon_label;
-static lv_obj_t *g_desc_label;
-static lv_obj_t *g_value_label;
-static lv_obj_t *g_calendar_day_label;
-static lv_obj_t *g_calendar_month_label;
-static lv_obj_t *g_calendar_weekday_label;
+static lv_obj_t *g_sysmon_line_01;
+static lv_obj_t *g_sysmon_line_02;
+static lv_obj_t *g_sysmon_line_03;
 
 /** @brief Stats refresh timer. */
 static lv_timer_t *g_stats_timer;
@@ -266,15 +263,6 @@ static void update_stats(lv_timer_t *timer)
   char text[64];
   (void) timer;
 
-  if (g_sysmon_cycle == 1) {
-    lv_obj_set_hidden(g_desc_label, false);
-    lv_obj_set_hidden(g_icon_label, false);
-    lv_obj_set_hidden(g_value_label, false);
-    lv_obj_set_hidden(g_calendar_day_label, true);
-    lv_obj_set_hidden(g_calendar_weekday_label, true);
-    lv_obj_set_hidden(g_calendar_month_label, true);
-  }
-
   switch (g_sysmon_cycle) {
     /* --- CPU temperature: "CPU T 23" --- */
     case 1: {
@@ -287,9 +275,9 @@ static void update_stats(lv_timer_t *timer)
       } else {
         snprintf(text, sizeof(text), "-----");
       }
-      lv_label_set_text(g_desc_label, "CPU");
-      lv_label_set_text(g_icon_label, LV_SYMBOL_SETTINGS);
-      lv_label_set_text(g_value_label, text);
+      lv_label_set_text(g_sysmon_line_01, "CPU");
+      lv_label_set_text(g_sysmon_line_02, LV_SYMBOL_SETTINGS);
+      lv_label_set_text(g_sysmon_line_03, text);
       break;
     }
     /* --- CPU load: "CPU % 23" (whole percent) --- */
@@ -300,9 +288,9 @@ static void update_stats(lv_timer_t *timer)
       } else {
         snprintf(text, sizeof(text), "-----");
       }
-      lv_label_set_text(g_desc_label, "CPU");
-      lv_label_set_text(g_icon_label, LV_SYMBOL_SETTINGS);
-      lv_label_set_text(g_value_label, text);
+      lv_label_set_text(g_sysmon_line_01, "CPU");
+      lv_label_set_text(g_sysmon_line_02, LV_SYMBOL_SETTINGS);
+      lv_label_set_text(g_sysmon_line_03, text);
       break;
     }
     /* --- Memory: "MEM % 20" (whole percent) --- */
@@ -313,9 +301,9 @@ static void update_stats(lv_timer_t *timer)
       } else {
         snprintf(text, sizeof(text), "-----");
       }
-      lv_label_set_text(g_desc_label, "RAM");
-      lv_label_set_text(g_icon_label, LV_SYMBOL_BARS);
-      lv_label_set_text(g_value_label, text);
+      lv_label_set_text(g_sysmon_line_01, "RAM");
+      lv_label_set_text(g_sysmon_line_02, LV_SYMBOL_BARS);
+      lv_label_set_text(g_sysmon_line_03, text);
       break;
     }
     /* --- Disk: "DISK GB 0.5 / 3.2" (one digit after point) --- */
@@ -332,20 +320,13 @@ static void update_stats(lv_timer_t *timer)
       } else {
         snprintf(text, sizeof(text), "-----");
       }
-      lv_label_set_text(g_desc_label, "SD CARD");
-      lv_label_set_text(g_icon_label, LV_SYMBOL_SD_CARD);
-      lv_label_set_text(g_value_label, text);
+      lv_label_set_text(g_sysmon_line_01, "SD CARD");
+      lv_label_set_text(g_sysmon_line_02, LV_SYMBOL_SD_CARD);
+      lv_label_set_text(g_sysmon_line_03, text);
       break;
     }
     /* --- Calendar Date --- */
     case 5: {
-      lv_obj_set_hidden(g_calendar_day_label, false);
-      lv_obj_set_hidden(g_calendar_weekday_label, false);
-      lv_obj_set_hidden(g_calendar_month_label, false);
-      lv_obj_set_hidden(g_desc_label, true);
-      lv_obj_set_hidden(g_icon_label, true);
-      lv_obj_set_hidden(g_value_label, true);
-
       /* Set the calendar to the current local date. */
       time_t now;
       struct tm *tm;
@@ -353,81 +334,81 @@ static void update_stats(lv_timer_t *timer)
       tm = localtime(&now);
       if (tm != NULL) {
         snprintf(text, sizeof(text), "%02u", (uint32_t) tm->tm_mday);
-        lv_label_set_text(g_calendar_day_label, text);
+        lv_label_set_text(g_sysmon_line_02, text);
 
         uint32_t month = (uint32_t) tm->tm_mon + 1;
         switch (month) {
           case 1:
-            lv_label_set_text(g_calendar_month_label, "JANUARY");
+            lv_label_set_text(g_sysmon_line_03, "JANUARY");
             break;
           case 2:
-            lv_label_set_text(g_calendar_month_label, "FEBRUARY");
+            lv_label_set_text(g_sysmon_line_03, "FEBRUARY");
             break;
           case 3:
-            lv_label_set_text(g_calendar_month_label, "MARCH");
+            lv_label_set_text(g_sysmon_line_03, "MARCH");
             break;
           case 4:
-            lv_label_set_text(g_calendar_month_label, "APRIL");
+            lv_label_set_text(g_sysmon_line_03, "APRIL");
             break;
           case 5:
-            lv_label_set_text(g_calendar_month_label, "MAY");
+            lv_label_set_text(g_sysmon_line_03, "MAY");
             break;
           case 6:
-            lv_label_set_text(g_calendar_month_label, "JUNE");
+            lv_label_set_text(g_sysmon_line_03, "JUNE");
             break;
           case 7:
-            lv_label_set_text(g_calendar_month_label, "JULY");
+            lv_label_set_text(g_sysmon_line_03, "JULY");
             break;
           case 8:
-            lv_label_set_text(g_calendar_month_label, "AUGUST");
+            lv_label_set_text(g_sysmon_line_03, "AUGUST");
             break;
           case 9:
-            lv_label_set_text(g_calendar_month_label, "SEPTEMBER");
+            lv_label_set_text(g_sysmon_line_03, "SEPTEMBER");
             break;
           case 10:
-            lv_label_set_text(g_calendar_month_label, "OCTOBER");
+            lv_label_set_text(g_sysmon_line_03, "OCTOBER");
             break;
           case 11:
-            lv_label_set_text(g_calendar_month_label, "NOVEMBER");
+            lv_label_set_text(g_sysmon_line_03, "NOVEMBER");
             break;
           case 12:
-            lv_label_set_text(g_calendar_month_label, "DECEMBER");
+            lv_label_set_text(g_sysmon_line_03, "DECEMBER");
             break;
           default:
-            lv_label_set_text(g_calendar_month_label, "-----");
+            lv_label_set_text(g_sysmon_line_03, "-----");
             break;
         }
 
         uint32_t wday = (uint32_t) tm->tm_wday;
         if (wday == 0 || wday == 6) {
-          lv_obj_set_style_text_color(g_calendar_day_label, lv_color_hex(0xFF5A5Au), LV_PART_MAIN);
+          lv_obj_set_style_text_color(g_sysmon_line_02, lv_color_hex(0xFF5A5Au), LV_PART_MAIN);
         } else {
-          lv_obj_set_style_text_color(g_calendar_day_label, lv_color_hex(0xC8D4E0u), LV_PART_MAIN);
+          lv_obj_set_style_text_color(g_sysmon_line_02, lv_color_hex(0xC8D4E0u), LV_PART_MAIN);
         }
         switch (wday) {
           case 0:
-            lv_label_set_text(g_calendar_weekday_label, "SUNDAY");
+            lv_label_set_text(g_sysmon_line_01, "SUNDAY");
             break;
           case 1:
-            lv_label_set_text(g_calendar_weekday_label, "MONDAY");
+            lv_label_set_text(g_sysmon_line_01, "MONDAY");
             break;
           case 2:
-            lv_label_set_text(g_calendar_weekday_label, "TUESDAY");
+            lv_label_set_text(g_sysmon_line_01, "TUESDAY");
             break;
           case 3:
-            lv_label_set_text(g_calendar_weekday_label, "WEDNESDAY");
+            lv_label_set_text(g_sysmon_line_01, "WEDNESDAY");
             break;
           case 4:
-            lv_label_set_text(g_calendar_weekday_label, "THURSDAY");
+            lv_label_set_text(g_sysmon_line_01, "THURSDAY");
             break;
           case 5:
-            lv_label_set_text(g_calendar_weekday_label, "FRIDAY");
+            lv_label_set_text(g_sysmon_line_01, "FRIDAY");
             break;
           case 6:
-            lv_label_set_text(g_calendar_weekday_label, "SATURDAY");
+            lv_label_set_text(g_sysmon_line_01, "SATURDAY");
             break;
           default:
-            lv_label_set_text(g_calendar_weekday_label, "-----");
+            lv_label_set_text(g_sysmon_line_01, "-----");
             break;
         }
       }
@@ -455,22 +436,12 @@ static void create_sysmon_screen(lv_obj_t *parent)
   lv_obj_set_style_bg_color(parent, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, LV_PART_MAIN);
 
-  create_label(parent, &g_desc_label, "-----", COLOR_FG, 33);
-  lv_obj_set_style_text_font(g_desc_label, &lv_font_montserrat_32, LV_PART_MAIN);
-  create_label(parent, &g_icon_label, LV_SYMBOL_SETTINGS, COLOR_FG, 96);
-  lv_obj_set_style_text_font(g_icon_label, &lv_font_montserrat_48, LV_PART_MAIN);
-  create_label(parent, &g_value_label, "-----", COLOR_FG, 175);
-  lv_obj_set_style_text_font(g_value_label, &lv_font_montserrat_32, LV_PART_MAIN);
-
-  create_label(parent, &g_calendar_weekday_label, "-----", COLOR_FG, 33);
-  lv_obj_set_style_text_font(g_calendar_weekday_label, &lv_font_montserrat_32, LV_PART_MAIN);
-  lv_obj_set_hidden(g_calendar_weekday_label, true);
-  create_label(parent, &g_calendar_day_label, "--", COLOR_FG, 96);
-  lv_obj_set_style_text_font(g_calendar_day_label, &lv_font_montserrat_48, LV_PART_MAIN);
-  lv_obj_set_hidden(g_calendar_day_label, true);
-  create_label(parent, &g_calendar_month_label, "-----", COLOR_FG, 175);
-  lv_obj_set_style_text_font(g_calendar_month_label, &lv_font_montserrat_32, LV_PART_MAIN);
-  lv_obj_set_hidden(g_calendar_month_label, true);
+  create_label(parent, &g_sysmon_line_01, "-----", COLOR_FG, 33);
+  lv_obj_set_style_text_font(g_sysmon_line_01, &lv_font_montserrat_32, LV_PART_MAIN);
+  create_label(parent, &g_sysmon_line_02, LV_SYMBOL_SETTINGS, COLOR_FG, 96);
+  lv_obj_set_style_text_font(g_sysmon_line_02, &lv_font_montserrat_48, LV_PART_MAIN);
+  create_label(parent, &g_sysmon_line_03, "-----", COLOR_FG, 175);
+  lv_obj_set_style_text_font(g_sysmon_line_03, &lv_font_montserrat_32, LV_PART_MAIN);
 
   /* Fixed backlight brightness (net control will override this later). */
   if (display_backlight_set_brightness(DEFAULT_BACKLIGHT_BRIGHTNESS) != 0) {
@@ -497,11 +468,9 @@ static void destroy_sysmon(void)
     lv_timer_del(g_stats_timer);
     g_stats_timer = NULL;
   }
-  g_icon_label = NULL;
-  g_value_label = NULL;
-  g_calendar_day_label = NULL;
-  g_calendar_month_label = NULL;
-  g_calendar_weekday_label = NULL;
+  g_sysmon_line_01 = NULL;
+  g_sysmon_line_02 = NULL;
+  g_sysmon_line_03 = NULL;
   g_cpu_initialized = 0;
   g_cpu_prev_total = 0u;
   g_cpu_prev_idle = 0u;
