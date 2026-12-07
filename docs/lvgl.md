@@ -149,7 +149,7 @@ default app is `sysmon` (`src/apps/app_sysmon.c`):
 - reads `/sys/class/thermal/thermal_zone0/temp`, `/proc/stat`, `/proc/meminfo`,
   and `statvfs(DISK_PATH)`
 - shows `-----` if a value cannot be read
-- backlight set to `DEFAULT_BACKLIGHT_BRIGHTNESS` (30%) on create
+- backlight set to `DEFAULT_BACKLIGHT_BRIGHTNESS` (20%) on create
 
 A second app, `syscalendar` (`src/apps/app_calendar.c`), shows a full-screen
 LVGL calendar widget for the current month.

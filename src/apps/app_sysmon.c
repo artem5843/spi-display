@@ -21,7 +21,6 @@
 #include "sysdisp/display.h"
 #include "sysdisp/log.h"
 
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/statvfs.h>
@@ -37,23 +36,20 @@
 #define STATS_UPDATE_PERIOD_MS 10000u
 
 /** @brief Number of pages in the display cycle:
- *         1 = CPU temp, 2 = CPU load, 3 = MEM, 4 = DISK, 5 = calendar date. */
-#define STATS_PARAMETERS_CNT 5u
+ * 1 = CPU temp, 2 = MEM, 3 = DISK, 4 = calendar date. */
+#define STATS_PARAMETERS_CNT 4u
 
 /** @brief Default backlight brightness in percent (0 = off, 100 = full). */
-#define DEFAULT_BACKLIGHT_BRIGHTNESS 30u
+#define DEFAULT_BACKLIGHT_BRIGHTNESS 20u
 
-/** @brief Foreground color light green */
-#define COLOR_FG 0x7DD87Du
+/** @brief Foreground color white soft */
+#define COLOR_FG 0xE6EDF3u
 
-/** @brief Color (black). */
-#define COLOR_BLACK 0x000000u
-
-/** @brief Color (yellow). */
-#define COLOR_YELLOW 0xFFFF00u
-
-/** @brief Background color (same dark for all lines). */
+/** @brief Background color */
 #define COLOR_BG 0x102030u
+
+/** @brief Red soft color */
+#define COLOR_RED 0xFF5A5Au
 
 /** @brief Label objects for each stat line. */
 static lv_obj_t *g_sysmon_line_01;
@@ -103,63 +99,6 @@ static int read_cpu_temp_millic(int *out_millic)
 
   *out_millic = (int) value;
   return 0;
-}
-
-/**
- * @brief Read the CPU load percent from /proc/stat.
- *
- * Compares two consecutive samples to compute the load since the previous
- * read. The first call returns -1 (no previous sample yet).
- *
- * @return CPU load percent (0-100), or -1 on failure / first call.
- */
-static int read_cpu_load_percent(void)
-{
-  FILE *file;
-  char buf[256];
-  unsigned long values[10];
-  int n;
-  unsigned long total;
-  unsigned long idle;
-  int percent;
-
-  file = fopen("/proc/stat", "r");
-  if (file == NULL) {
-    return -1;
-  }
-  if (fgets(buf, sizeof(buf), file) == NULL) {
-    fclose(file);
-    return -1;
-  }
-  fclose(file);
-
-  n = sscanf(buf, "cpu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu",
-             &values[0], &values[1], &values[2], &values[3], &values[4],
-             &values[5], &values[6], &values[7], &values[8], &values[9]);
-  if (n < 5) {
-    return -1;
-  }
-
-  total = 0u;
-  for (int i = 0; i < n; i++) {
-    total += values[i];
-  }
-  /* idle + iowait = idle time */
-  idle = values[3] + values[4];
-
-  percent = -1;
-  if (g_cpu_initialized) {
-    unsigned long total_delta = total - g_cpu_prev_total;
-    unsigned long idle_delta = idle - g_cpu_prev_idle;
-    if (total_delta > 0) {
-      percent = (int)(100u * (total_delta - idle_delta) / total_delta);
-    }
-  }
-
-  g_cpu_prev_total = total;
-  g_cpu_prev_idle = idle;
-  g_cpu_initialized = 1;
-  return percent;
 }
 
 /**
@@ -263,6 +202,10 @@ static void update_stats(lv_timer_t *timer)
   char text[64];
   (void) timer;
 
+  if (g_sysmon_cycle == 1) {
+    lv_obj_set_style_text_color(g_sysmon_line_02, lv_color_hex(COLOR_FG), LV_PART_MAIN);
+  }
+
   switch (g_sysmon_cycle) {
     /* --- CPU temperature: "CPU T 23" --- */
     case 1: {
@@ -280,21 +223,8 @@ static void update_stats(lv_timer_t *timer)
       lv_label_set_text(g_sysmon_line_03, text);
       break;
     }
-    /* --- CPU load: "CPU % 23" (whole percent) --- */
-    case 2: {
-      int cpu_pct = read_cpu_load_percent();
-      if (cpu_pct >= 0) {
-        snprintf(text, sizeof(text), "%d %%", cpu_pct);
-      } else {
-        snprintf(text, sizeof(text), "-----");
-      }
-      lv_label_set_text(g_sysmon_line_01, "CPU");
-      lv_label_set_text(g_sysmon_line_02, LV_SYMBOL_SETTINGS);
-      lv_label_set_text(g_sysmon_line_03, text);
-      break;
-    }
     /* --- Memory: "MEM % 20" (whole percent) --- */
-    case 3: {
+    case 2: {
       int mem_pct = read_mem_percent();
       if (mem_pct >= 0) {
         snprintf(text, sizeof(text), "%d %%", mem_pct);
@@ -307,7 +237,7 @@ static void update_stats(lv_timer_t *timer)
       break;
     }
     /* --- Disk: "DISK GB 0.5 / 3.2" (one digit after point) --- */
-    case 4: {
+    case 3: {
       uint64_t used_tenths = 0u;
       uint64_t total_tenths = 0u;
       if (read_disk_gb(&used_tenths, &total_tenths) == 0) {
@@ -326,7 +256,7 @@ static void update_stats(lv_timer_t *timer)
       break;
     }
     /* --- Calendar Date --- */
-    case 5: {
+    case 4: {
       /* Set the calendar to the current local date. */
       time_t now;
       struct tm *tm;
@@ -381,9 +311,9 @@ static void update_stats(lv_timer_t *timer)
 
         uint32_t wday = (uint32_t) tm->tm_wday;
         if (wday == 0 || wday == 6) {
-          lv_obj_set_style_text_color(g_sysmon_line_02, lv_color_hex(0xFF5A5Au), LV_PART_MAIN);
+          lv_obj_set_style_text_color(g_sysmon_line_02, lv_color_hex(COLOR_RED), LV_PART_MAIN);
         } else {
-          lv_obj_set_style_text_color(g_sysmon_line_02, lv_color_hex(0xC8D4E0u), LV_PART_MAIN);
+          lv_obj_set_style_text_color(g_sysmon_line_02, lv_color_hex(COLOR_FG), LV_PART_MAIN);
         }
         switch (wday) {
           case 0:
