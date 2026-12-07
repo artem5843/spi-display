@@ -300,8 +300,10 @@ over display" without reflashing.
   `PONG`. If no valid request is received for `N` seconds (e.g. 10 s), server
   considers the client offline, closes the connection, and falls back to the
   default screen.
-- On TCP disconnect/error: stop routing DATA, release active remote-owned screen,
-  show default local screen.
+- On TCP disconnect/error: stop routing DATA; the last activated app keeps
+  running — the panel is not returned to the default local screen just because
+  a controller went away. A client that explicitly wants to relinquish control
+  can still send `RELEASE`, which returns to the default screen.
 - `RELEASE` receives a reply, then server returns to default screen.
 - Signal handler for `SIGINT`/`SIGTERM` sets a `volatile sig_atomic_t`
   termination flag only; the main loop performs the orderly shutdown

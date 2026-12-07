@@ -526,8 +526,9 @@ static int net_dispatch_frame(int fd)
 
 /**
  * @brief Run one client session: HELLO handshake, then request/response
- *        loop until disconnect, timeout, or error. On exit, releases control
- *        (shows default app) and closes the socket.
+ *        loop until disconnect, timeout, or error. On exit, closes the socket
+ *        without returning to the default app — the last activated app keeps
+ *        running. An explicit client RELEASE still returns to the default app.
  */
 static void net_session(int fd)
 {
@@ -554,18 +555,12 @@ static void net_session(int fd)
   }
 
 done:
-  /* Release control: show the default app so the panel is not left on a
-   * remote-owned screen after the client goes away. */
-  {
-    msg_queue_item_t item;
-    memset(&item, 0, sizeof(item));
-    item.type = MSG_CTRL_RELEASE;
-    item.seq = 0u;
-    item.client_fd = -1;
-    snprintf(item.app_id, sizeof(item.app_id), "%s", NET_DEFAULT_APP_ID);
-    (void) net_ctrl_apply(&item);
-  }
-
+  /*
+   * Do NOT return to the default app on disconnect. The last app the client
+   * activated keeps running, so the panel is not switched away just because a
+   * controller went away. A client that wants to relinquish control explicitly
+   * can still send RELEASE (MSG_CTRL_RELEASE), which shows the default app.
+   */
   close(fd);
 
   pthread_mutex_lock(&g_client_lock);

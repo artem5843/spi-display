@@ -118,7 +118,11 @@ Phase 5 (protocol-driven UI engine), Phase 6 (piCore packaging).
 
 ## What is NOT ready (do not claim as implemented)
 
-- No keepalive timeout, no default-screen fallback on disconnect, no graceful
-  `SIGINT`/`SIGTERM` shutdown beyond the basic signal handler added in Phase 2.
+- No keepalive timeout, no graceful `SIGINT`/`SIGTERM` shutdown beyond the
+  basic signal handler added in Phase 2.
+- By design, a client disconnect does **not** return the panel to the default
+  app; the last activated app keeps running. An explicit `RELEASE` from a
+  client still returns to the default screen. Default-screen fallback on
+  keepalive timeout is part of Phase 4 (planned).
 - `on_data()` is declared but not used — no DATA routing yet (Phase 3).
 - No `.tcz` package, no init script, no runtime config file.
